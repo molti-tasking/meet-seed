@@ -1,0 +1,46 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  Meet is a meeting tool for software teams and their clients. The meeting
+  owner (the developer who started the meeting) controls everything that
+  costs money or writes to a repository; guests join by link without an
+  account and must never be able to trigger those actions.
+  Owner-only rules must be enforced on the server, not only in the interface.
+  Meeting state that all participants see lives in Postgres; clients are told
+  to re-read it through the LiveKit data channel and never trust a payload
+  sent by another client.
+  Transcription runs in each participant's browser against Deepgram.
+  Agent work is split into separate sessions (meeting, specification,
+  implementation) whose only hand-off is a git branch.
+
+# Project context (optional)
+# Add only constraints that should guide OpenSpec artifacts and workflows.
+# Include constraints an agent cannot infer by reading the code.
+# Keep general project documentation and discoverable codebase facts out.
+# Example:
+#   context: |
+#     Designs and tasks must cover Windows, macOS, and Linux
+#     Write all artifacts in Spanish
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

@@ -92,6 +92,20 @@ when the run finishes). No long-lived PAT is stored.
 Requires the Managed Agents beta on your Anthropic account. Repo source is
 cloned into Anthropic's hosted sandbox.
 
+## Planned work (OpenSpec)
+
+Features are specified before they are built, as OpenSpec changes under
+`openspec/changes/<name>/` (proposal, spec deltas, design, tasks).
+
+```bash
+npx @fission-ai/openspec list            # changes in flight
+npx @fission-ai/openspec show <name>     # read one
+npx @fission-ai/openspec validate --all --strict
+```
+
+In Claude Code, `/openspec-propose "idea"` drafts a new change and
+`/openspec-apply-change <name>` implements one.
+
 ## Agent sessions
 
 Three kinds of work, three separate contexts, with the git branch as the hand-off:
