@@ -71,6 +71,13 @@
       "when": 1782300197814,
       "tag": "0009_stale_yellow_claw",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797986532886,
+      "tag": "0010_powerful_mephistopheles",
+      "breakpoints": true
     }
   ]
 }

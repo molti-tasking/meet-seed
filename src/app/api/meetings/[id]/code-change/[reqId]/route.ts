@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { archiveVault, getSessionThread } from "@/lib/agents";
 import { recordUsage } from "@/lib/usage";
+import { AGENT_MODEL } from "@/lib/models";
 
 // Poll a code-change request: fetch the agent's thread + lifecycle and persist
 // it (PR URL, pending question, or error). Returns the request + live thread.
@@ -52,7 +53,7 @@ export async function GET(
   // On the transition into a terminal-ish state, record the agent's token usage
   // (once) and archive the per-run vault.
   if (wasActive && nowTerminalish) {
-    await recordUsage(id, "coding_agent", "claude-opus-4-8", thread.usage);
+    await recordUsage(id, "coding_agent", AGENT_MODEL, thread.usage);
     if (request.vaultId) await archiveVault(request.vaultId);
   }
 

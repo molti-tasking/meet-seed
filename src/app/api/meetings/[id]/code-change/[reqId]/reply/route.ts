@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { ownerGuardById } from "@/lib/session";
 import { sendToSession } from "@/lib/agents";
 
 // Send a message into a running/idle agent — answers a pending question or
@@ -30,6 +31,8 @@ export async function POST(
   if (!request) {
     return NextResponse.json({ error: "Request not found" }, { status: 404 });
   }
+  const denied = await ownerGuardById(id);
+  if (denied) return NextResponse.json({ error: denied }, { status: 403 });
   if (request.status === "merged" || request.status === "failed") {
     return NextResponse.json(
       { error: "This run has finished and can no longer receive messages" },

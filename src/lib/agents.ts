@@ -71,6 +71,96 @@ function buildBrief(args: {
   ].join("\n");
 }
 
+const RESULT_CONTRACT = [
+  "When finished, end your final message with exactly one of these lines:",
+  "  PR_URL: <the full URL of the pull request>",
+  "  PR_ERROR: <a short reason you could not open one>",
+];
+
+// SPEC run: turn what was discussed into an OpenSpec change on its own branch.
+// No application code is written — the branch is the hand-off to a later,
+// separate implementation run, and the thing the customer can review.
+function buildSpecBrief(args: {
+  meetingTitle: string;
+  repoUrl: string;
+  branch: string;
+  actionItems: ActionItemBrief[];
+}): string {
+  const items = args.actionItems
+    .map((a, i) => {
+      const refs = a.fileRefs.length ? `\n   files: ${a.fileRefs.join(", ")}` : "";
+      return `${i + 1}. [${a.priority}] ${a.title}\n   ${a.description}${refs}`;
+    })
+    .join("\n\n");
+
+  return [
+    `This task came out of the meeting "${args.meetingTitle}".`,
+    `The repository is checked out in your workspace (cloned from ${args.repoUrl}).`,
+    "",
+    "Your job in THIS run is to write a SPECIFICATION, not code. Capture the",
+    "following as ONE OpenSpec change (https://github.com/Fission-AI/OpenSpec):",
+    items,
+    "",
+    "How:",
+    "- If the repo already uses OpenSpec (an `openspec/` directory), read its",
+    "  project instructions, existing specs and existing changes first, and follow",
+    "  the conventions you find there exactly.",
+    "- If it does not, initialise it with `npx -y @fission-ai/openspec@latest init`",
+    "  (non-interactively; if that is not possible create the standard `openspec/`",
+    "  layout by hand) and say so in the pull request description.",
+    "- Read the relevant code so the change is grounded in what exists: name real",
+    "  files, modules and current behaviour.",
+    "- Create the change under `openspec/changes/<kebab-case-change-id>/` with the",
+    "  proposal (why / what changes / impact), the spec deltas with requirements and",
+    "  testable acceptance scenarios, and the task checklist for implementation.",
+    "- Validate with the OpenSpec CLI (`npx -y @fission-ai/openspec@latest validate`)",
+    "  and fix whatever it reports. Mention in the PR if you could not run it.",
+    "- Where the meeting left something undecided, do NOT invent an answer: list it",
+    "  under open questions in the proposal.",
+    "- Do NOT modify application code, tests, or configuration in this run.",
+    "",
+    "Determine the correct BASE branch first. If the repository has a single main",
+    "branch, use it. If it is ambiguous which branch this work should target, STOP",
+    "and ask — do NOT guess.",
+    `Create a NEW branch named "${args.branch}" off the base, commit, push, and open`,
+    "a DRAFT pull request titled `spec: <change title>` whose description summarises",
+    "the proposal and lists the open questions. Do NOT merge it.",
+    "",
+    ...RESULT_CONTRACT,
+  ].join("\n");
+}
+
+// IMPLEMENT-FROM-SPEC run: a fresh session that gets only the spec branch — not
+// the meeting transcript. The OpenSpec change on that branch is the whole task.
+function buildImplementSpecBrief(args: {
+  repoUrl: string;
+  branch: string;
+  prUrl?: string | null;
+}): string {
+  return [
+    `The repository is checked out in your workspace (cloned from ${args.repoUrl}).`,
+    `Check out the existing branch "${args.branch}". It contains an OpenSpec change`,
+    "under `openspec/changes/` that was reviewed and approved for implementation",
+    args.prUrl ? `(pull request: ${args.prUrl}).` : ".",
+    "",
+    "Implement that change:",
+    "- Read the proposal, the spec deltas and the task checklist of the change that",
+    "  this branch adds. They are the complete brief; do not widen the scope.",
+    "- Work through the tasks in order and tick each one off in the checklist as you",
+    "  complete it.",
+    "- Add or update tests so the acceptance scenarios in the spec are covered, and",
+    "  run the project's build and tests.",
+    "- If the spec is contradictory or a task cannot be done as written, STOP and",
+    "  ask ONE concise question instead of guessing.",
+    "- Do NOT archive the change and do NOT merge.",
+    "",
+    `Commit and push to the SAME branch "${args.branch}" so the existing pull request`,
+    "updates (open one if none exists), and mark it ready for review.",
+    "",
+    ...RESULT_CONTRACT,
+  ].join("\n");
+}
+
 // Resolve the GitHub auth for a run: a per-meeting App installation token (in a
 // fresh ephemeral vault) when the meeting is connected via the App, otherwise
 // the global PAT + shared vault.
@@ -107,7 +197,21 @@ export async function startCodingSession(args: {
   actionItems: ActionItemBrief[];
   installationId?: string | null;
   spec?: string;
+  // spec           — write an OpenSpec change only
+  // implement      — implement the action items directly (legacy path)
+  // implement_spec — implement the OpenSpec change already on `branch`
+  mode?: "spec" | "implement" | "implement_spec";
+  prUrl?: string | null;
 }): Promise<{ sessionId: string; vaultId?: string }> {
+  const mode = args.mode ?? "implement";
+  const brief =
+    mode === "spec"
+      ? buildSpecBrief(args)
+      : mode === "implement_spec"
+        ? buildImplementSpecBrief(args)
+        : buildBrief(args);
+  const titlePrefix =
+    mode === "spec" ? "Spec" : mode === "implement_spec" ? "Implement spec" : "Code changes";
   const auth = await resolveGithubAuth({
     repoUrl: args.repoUrl,
     installationId: args.installationId,
@@ -124,7 +228,7 @@ export async function startCodingSession(args: {
     agent: AGENT_ID!,
     environment_id: ENVIRONMENT_ID!,
     vault_ids: [auth.vaultId],
-    title: `Code changes: ${args.meetingTitle}`.slice(0, 200),
+    title: `${titlePrefix}: ${args.meetingTitle}`.slice(0, 200),
     resources: [
       {
         type: "github_repository",
@@ -138,7 +242,7 @@ export async function startCodingSession(args: {
     events: [
       {
         type: "user.message",
-        content: [{ type: "text", text: buildBrief(args) }],
+        content: [{ type: "text", text: brief }],
       },
     ],
   });

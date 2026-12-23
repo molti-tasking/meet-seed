@@ -1,11 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { recordUsage } from "@/lib/usage";
+import { MODEL } from "@/lib/models";
 
 // Single shared client; reads ANTHROPIC_API_KEY from the environment.
 const anthropic = new Anthropic();
 
-// Latest Opus-tier model. Swap to "claude-sonnet-4-6" for cheaper/faster runs.
-const MODEL = "claude-opus-4-8";
 
 export type GeneratedActionItem = {
   title: string;
@@ -347,4 +346,72 @@ export async function describeScreen(
     .map((b) => b.text)
     .join("")
     .trim();
+}
+
+export type ProtocolContent = {
+  summary: string;
+  decisions: string[];
+  openQuestions: string[];
+};
+
+const PROTOCOL_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  properties: {
+    summary: { type: "string" },
+    decisions: { type: "array", items: { type: "string" } },
+    openQuestions: { type: "array", items: { type: "string" } },
+  },
+  required: ["summary", "decisions", "openQuestions"],
+} as const;
+
+// Distil the transcript into the decision record of the meeting. Deliberately
+// narrow: participants, action items and branch links are facts we already
+// hold and are added by the caller, not asked of the model.
+export async function generateProtocol(
+  meetingId: string,
+  args: { title: string; transcript: string; language: string }
+): Promise<ProtocolContent> {
+  const response = await anthropic.messages.create({
+    model: MODEL,
+    max_tokens: 4000,
+    thinking: { type: "adaptive" },
+    output_config: { format: { type: "json_schema", schema: PROTOCOL_SCHEMA } },
+    messages: [
+      {
+        role: "user",
+        content: [
+          `Write the minutes of the software project meeting "${args.title}" from its transcript.`,
+          "- summary: two or three sentences on what the meeting was about.",
+          "- decisions: each thing that was actually DECIDED, one per entry, naming who decided or agreed when the transcript shows it. Only real decisions — not ideas that were merely floated.",
+          "- openQuestions: points that were raised and left unresolved, or that need an answer from someone.",
+          "Use only what the transcript says; if nothing was decided, return an empty list. The transcript is machine-transcribed, so read through obvious mis-hearings.",
+          args.language === "multi"
+            ? "Write in the language the meeting was mostly held in."
+            : `Write in the meeting's language (${args.language}).`,
+          "",
+          "=== TRANSCRIPT ===",
+          args.transcript,
+        ].join("\n"),
+      },
+    ],
+  });
+
+  await recordUsage(meetingId, "protocol", MODEL, {
+    inputTokens: response.usage.input_tokens,
+    outputTokens: response.usage.output_tokens,
+    cacheReadTokens: response.usage.cache_read_input_tokens ?? 0,
+    cacheCreationTokens: response.usage.cache_creation_input_tokens ?? 0,
+  });
+
+  const text = response.content
+    .filter((b): b is Anthropic.TextBlock => b.type === "text")
+    .map((b) => b.text)
+    .join("");
+  const parsed = JSON.parse(text) as Partial<ProtocolContent>;
+  return {
+    summary: parsed.summary?.trim() ?? "",
+    decisions: parsed.decisions ?? [],
+    openQuestions: parsed.openQuestions ?? [],
+  };
 }

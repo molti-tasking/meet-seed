@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { isCodingAgentConfigured, startCodingSession } from "@/lib/agents";
 import { isEmbeddingConfigured } from "@/lib/embeddings";
 import { retrieveRelevantCode } from "@/lib/codebase";
 import { synthesizeSpec } from "@/lib/ai";
 import { log } from "@/lib/logger";
+import { ownerGuard } from "@/lib/session";
 
 export async function GET(
   _req: Request,
@@ -20,9 +21,14 @@ export async function GET(
   return NextResponse.json({ requests });
 }
 
-// Kick off a coding agent for this meeting against the connected repo. By
-// default it implements the meeting's action items; pass a `featureRequestId`
-// to instead implement a single in-meeting product feedback item.
+// Kick off an agent run for this meeting against the connected repo. Three
+// kinds, each its own Managed Agents session so their contexts stay separate:
+//   { mode: "spec" }            write the action items up as an OpenSpec change
+//                               on a new branch (no code) — the default
+//   { specRequestId }           implement the OpenSpec change of that spec run,
+//                               on its branch; the session only sees the branch
+//   { mode: "implement" } or    implement directly from the action items / a
+//   { featureRequestId }        single in-meeting product feedback item
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -31,6 +37,13 @@ export async function POST(
   const body = await req.json().catch(() => ({}));
   const featureRequestId =
     typeof body.featureRequestId === "string" ? body.featureRequestId : null;
+  const specRequestId =
+    typeof body.specRequestId === "string" ? body.specRequestId : null;
+  const mode: "spec" | "implement" | "implement_spec" = specRequestId
+    ? "implement_spec"
+    : featureRequestId || body.mode === "implement"
+      ? "implement"
+      : "spec";
 
   if (!isCodingAgentConfigured()) {
     return NextResponse.json(
@@ -47,6 +60,8 @@ export async function POST(
   if (!meeting) {
     return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
   }
+  const denied = await ownerGuard(meeting);
+  if (denied) return NextResponse.json({ error: denied }, { status: 403 });
   if (!meeting.githubRepoUrl) {
     return NextResponse.json(
       { error: "This meeting has no connected GitHub repository" },
@@ -54,7 +69,33 @@ export async function POST(
     );
   }
 
-  const branch = `meeting/${meeting.roomName}-${Math.random().toString(36).slice(2, 7)}`;
+  const suffix = Math.random().toString(36).slice(2, 7);
+  let branch = `${mode === "spec" ? "spec" : "meeting"}/${meeting.roomName}-${suffix}`;
+
+  // Implementing a spec: reuse the spec run's branch + PR; nothing else is needed.
+  let specRequest: typeof schema.codeChangeRequests.$inferSelect | undefined;
+  if (specRequestId) {
+    [specRequest] = await db
+      .select()
+      .from(schema.codeChangeRequests)
+      .where(
+        and(
+          eq(schema.codeChangeRequests.id, specRequestId),
+          eq(schema.codeChangeRequests.meetingId, id)
+        )
+      )
+      .limit(1);
+    if (!specRequest || specRequest.kind !== "spec" || !specRequest.branch) {
+      return NextResponse.json({ error: "Spec run not found" }, { status: 404 });
+    }
+    if (specRequest.status !== "needs_review") {
+      return NextResponse.json(
+        { error: "The spec is not ready yet (its pull request must be open)" },
+        { status: 400 }
+      );
+    }
+    branch = specRequest.branch;
+  }
 
   // The task is either a single feedback item (when targeted) or the meeting's
   // action items.
@@ -67,7 +108,9 @@ export async function POST(
   let featureRequest:
     | typeof schema.featureRequests.$inferSelect
     | undefined;
-  if (featureRequestId) {
+  if (specRequest) {
+    actionItems = [];
+  } else if (featureRequestId) {
     [featureRequest] = await db
       .select()
       .from(schema.featureRequests)
@@ -95,7 +138,7 @@ export async function POST(
       .orderBy(desc(schema.actionItems.createdAt));
     if (items.length === 0) {
       return NextResponse.json(
-        { error: "Generate action items before creating a merge request" },
+        { error: "Generate action items before starting an agent" },
         { status: 400 }
       );
     }
@@ -110,7 +153,7 @@ export async function POST(
   // If the codebase is indexed, retrieve the most relevant code and synthesize a
   // short, code-grounded spec to drive the agent. Falls back to action items.
   let spec: string | undefined;
-  if (meeting.codebaseChunks > 0 && isEmbeddingConfigured()) {
+  if (mode === "implement" && meeting.codebaseChunks > 0 && isEmbeddingConfigured()) {
     try {
       const query = actionItems.map((a) => `${a.title}. ${a.description}`).join("\n");
       const relevantCode = await retrieveRelevantCode(id, query, 8);
@@ -124,8 +167,9 @@ export async function POST(
     }
   }
 
-  log.info("code-change: starting coding agent", {
+  log.info("code-change: starting agent", {
     meetingId: id,
+    mode,
     repo: meeting.githubRepoUrl,
     items: actionItems.length,
     grounded: Boolean(spec),
@@ -140,6 +184,8 @@ export async function POST(
       installationId: meeting.githubInstallationId,
       actionItems,
       spec,
+      mode,
+      prUrl: specRequest?.prUrl,
     });
   } catch (err) {
     log.error("code-change: failed to start coding agent", { meetingId: id, err });
@@ -157,6 +203,8 @@ export async function POST(
       vaultId: started.vaultId ?? null,
       repoUrl: meeting.githubRepoUrl,
       branch,
+      kind: mode === "spec" ? "spec" : "implement",
+      specRequestId: specRequest?.id ?? null,
       status: "running",
     })
     .returning();

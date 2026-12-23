@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
   CircleDot,
+  FileText,
   GitMerge,
   Loader2,
   MessageCircleQuestion,
@@ -17,6 +18,8 @@ type Status = "running" | "needs_input" | "needs_review" | "merged" | "failed";
 type ThreadEntry = { id: string; kind: string; text: string };
 type Req = {
   id: string;
+  kind: "spec" | "implement";
+  specRequestId: string | null;
   status: Status;
   branch: string | null;
   prUrl: string | null;
@@ -33,12 +36,19 @@ const statusMeta: Record<Status, { label: string; cls: string }> = {
   failed: { label: "Failed", cls: "bg-destructive/15 text-destructive" },
 };
 
-export function AgentsPanel({ meetingId }: { meetingId: string }) {
+export function AgentsPanel({
+  meetingId,
+  canStart,
+}: {
+  meetingId: string;
+  // Starting runs and merging is the owner's call (enforced on the server too).
+  canStart: boolean;
+}) {
   const [reqs, setReqs] = useState<Req[]>([]);
   const [threads, setThreads] = useState<Record<string, ThreadEntry[]>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const [starting, setStarting] = useState(false);
+  const [starting, setStarting] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
 
   const upsert = useCallback((r: Req) => {
@@ -128,12 +138,16 @@ export function AgentsPanel({ meetingId }: { meetingId: string }) {
     }
   }
 
-  async function start() {
-    setStarting(true);
+  // "spec" writes an OpenSpec change; passing a spec run implements that change
+  // in a separate session that only sees the spec branch.
+  async function start(body: { mode: "spec" | "implement" } | { specRequestId: string }) {
+    setStarting("specRequestId" in body ? body.specRequestId : body.mode);
     setStartError(null);
     try {
       const res = await fetch(`/api/meetings/${meetingId}/code-change`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error ?? "Failed to start");
@@ -142,7 +156,7 @@ export function AgentsPanel({ meetingId }: { meetingId: string }) {
     } catch (e) {
       setStartError(e instanceof Error ? e.message : "Failed to start");
     } finally {
-      setStarting(false);
+      setStarting(null);
     }
   }
 
@@ -150,33 +164,68 @@ export function AgentsPanel({ meetingId }: { meetingId: string }) {
     <div className="flex h-full flex-col overflow-y-auto p-4">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Coding agents
+          Agents
         </h2>
-        <Button size="sm" onClick={start} disabled={starting} className="gap-1.5">
-          {starting ? <Loader2 className="size-3.5 animate-spin" /> : <Bot className="size-3.5" />}
-          Start coding agent
-        </Button>
+        {canStart && (
+          <div className="flex gap-1.5">
+            <Button
+              size="sm"
+              onClick={() => start({ mode: "spec" })}
+              disabled={starting !== null}
+              className="gap-1.5"
+            >
+              {starting === "spec" ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <FileText className="size-3.5" />
+              )}
+              Write spec
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => start({ mode: "implement" })}
+              disabled={starting !== null}
+              className="gap-1.5"
+            >
+              {starting === "implement" ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <Bot className="size-3.5" />
+              )}
+              Implement directly
+            </Button>
+          </div>
+        )}
       </div>
       <p className="mb-3 text-[11px] text-muted-foreground">
-        Spins up an agent that implements the meeting&apos;s action items against the
-        connected repo. Each run is a thread here; pull requests result from it.
+        <strong>Write spec</strong> turns the action items into an OpenSpec change on a
+        new branch of the connected repo — no code. Once its pull request is open, a
+        separate agent can implement exactly that spec. Each run is a thread here.
       </p>
       {startError && <p className="mb-3 text-xs text-destructive">{startError}</p>}
       {reqs.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          No agent runs yet. Connect a repo and generate action items, then start one.
+          No agent runs yet. Connect a repo and generate action items, then write a spec.
         </p>
       ) : (
         <div className="space-y-4">
           {reqs.map((r) => {
             const meta = statusMeta[r.status];
             const entries = threads[r.id] ?? [];
-            const interactive = r.status === "running" || r.status === "needs_input";
+            const interactive =
+              canStart && (r.status === "running" || r.status === "needs_input");
+            const implemented = reqs.some((x) => x.specRequestId === r.id);
             return (
               <div key={r.id} className="rounded-lg border bg-card p-3">
                 <div className="mb-2 flex items-center justify-between gap-2">
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${meta.cls}`}>
-                    {meta.label}
+                  <span className="flex items-center gap-1.5">
+                    <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                      {r.kind === "spec" ? "Spec" : r.specRequestId ? "Implements spec" : "Code"}
+                    </span>
+                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${meta.cls}`}>
+                      {r.status === "needs_review" && r.kind === "spec" ? "Spec ready" : meta.label}
+                    </span>
                   </span>
                   {r.branch && (
                     <span className="font-mono text-[10px] text-muted-foreground">
@@ -254,7 +303,23 @@ export function AgentsPanel({ meetingId }: { meetingId: string }) {
                   </div>
                 )}
 
-                {r.status === "needs_review" && (
+                {canStart && r.status === "needs_review" && r.kind === "spec" && !implemented && (
+                  <Button
+                    size="sm"
+                    onClick={() => start({ specRequestId: r.id })}
+                    disabled={starting !== null}
+                    className="gap-1.5"
+                  >
+                    {starting === r.id ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Bot className="size-3.5" />
+                    )}
+                    Implement this spec
+                  </Button>
+                )}
+
+                {canStart && r.status === "needs_review" && r.kind !== "spec" && (
                   <Button
                     size="sm"
                     onClick={() => merge(r.id)}

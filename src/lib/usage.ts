@@ -14,8 +14,19 @@ export type TokenCounts = {
   cacheCreationTokens?: number;
 };
 
+// Models missing from the table are priced from ANTHROPIC_PRICE_IN /
+// ANTHROPIC_PRICE_OUT (USD per 1M tokens) when set, else at the Opus 4.8 rate —
+// so cost figures for a newer model are an ESTIMATE until those are configured.
+function priceFor(model: string): { in: number; out: number } {
+  if (PRICING[model]) return PRICING[model];
+  const envIn = Number(process.env.ANTHROPIC_PRICE_IN);
+  const envOut = Number(process.env.ANTHROPIC_PRICE_OUT);
+  if (envIn > 0 && envOut > 0) return { in: envIn, out: envOut };
+  return PRICING["claude-opus-4-8"];
+}
+
 function costUsd(model: string, t: Required<TokenCounts>): number {
-  const p = PRICING[model] ?? PRICING["claude-opus-4-8"];
+  const p = priceFor(model);
   const inM = p.in / 1_000_000;
   const outM = p.out / 1_000_000;
   return (
@@ -36,7 +47,8 @@ export async function recordUsage(
     | "coding_agent"
     | "spec"
     | "feedback"
-    | "transcript_topics",
+    | "transcript_topics"
+    | "protocol",
   model: string,
   tokens: TokenCounts
 ): Promise<void> {
