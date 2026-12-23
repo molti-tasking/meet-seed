@@ -12,6 +12,7 @@ import { SharedSurface } from "./SharedSurface";
 import { AgentsPanel } from "./AgentsPanel";
 import { FeedbackPanel, type FeatureRequest } from "./FeedbackPanel";
 import { RolesPanel } from "./RolesPanel";
+import { ProtocolPanel } from "./ProtocolPanel";
 import { ScreenShareCapture } from "./ScreenShareCapture";
 import { UsageFooter } from "./UsageFooter";
 import { useMeetingRoles } from "@/hooks/useMeetingRoles";
@@ -52,13 +53,22 @@ export type Meeting = {
   featureRequests: FeatureRequest[];
 };
 
-export function MeetingRoom({ meeting }: { meeting: Meeting }) {
+export function MeetingRoom({
+  meeting,
+  verifiedOwner,
+}: {
+  meeting: Meeting;
+  // true/false when the meeting has a signed-in owner (checked on the server);
+  // null for ownerless meetings, where the creating browser's marker decides.
+  verifiedOwner: boolean | null;
+}) {
   const [name, setName] = useState("");
   const [token, setToken] = useState<string | null>(null);
   const [serverUrl, setServerUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
-  const [isOwner, setIsOwner] = useState(false);
+  const [markerOwner, setIsOwner] = useState(false);
+  const isOwner = verifiedOwner ?? markerOwner;
 
   // The browser that created the meeting holds the owner marker. Read after
   // mount (localStorage isn't available during SSR).
@@ -136,14 +146,22 @@ export function MeetingRoom({ meeting }: { meeting: Meeting }) {
       onDisconnected={(reason) => console.warn("[livekit] disconnected", reason)}
     >
       <RoomAudioRenderer />
-      <MeetingWorkspace meeting={meeting} isOwner={isOwner} />
+      <MeetingWorkspace meeting={meeting} isOwner={isOwner} verifiedOwner={verifiedOwner} />
     </LiveKitRoom>
   );
 }
 
-type Tab = "context" | "feedback" | "people" | "agents" | "surface";
+type Tab = "context" | "feedback" | "people" | "agents" | "protocol" | "surface";
 
-function MeetingWorkspace({ meeting, isOwner }: { meeting: Meeting; isOwner: boolean }) {
+function MeetingWorkspace({
+  meeting,
+  isOwner,
+  verifiedOwner,
+}: {
+  meeting: Meeting;
+  isOwner: boolean;
+  verifiedOwner: boolean | null;
+}) {
   const { myRole, roleMap, setRole, participants, localIdentity } =
     useMeetingRoles(isOwner);
   const technical = myRole === "owner" || myRole === "technical";
@@ -154,6 +172,7 @@ function MeetingWorkspace({ meeting, isOwner }: { meeting: Meeting; isOwner: boo
   const tabAllowed =
     tab === "context" ||
     tab === "feedback" ||
+    tab === "protocol" ||
     tab === "surface" ||
     (tab === "agents" && technical) ||
     (tab === "people" && isOwner);
@@ -184,6 +203,9 @@ function MeetingWorkspace({ meeting, isOwner }: { meeting: Meeting; isOwner: boo
                 Agents
               </TabButton>
             )}
+            <TabButton active={activeTab === "protocol"} onClick={() => setTab("protocol")}>
+              Protocol
+            </TabButton>
             <TabButton active={activeTab === "surface"} onClick={() => setTab("surface")}>
               Shared surface
             </TabButton>
@@ -214,7 +236,12 @@ function MeetingWorkspace({ meeting, isOwner }: { meeting: Meeting; isOwner: boo
                 localIdentity={localIdentity}
               />
             )}
-            {activeTab === "agents" && technical && <AgentsPanel meetingId={meeting.id} />}
+            {activeTab === "agents" && technical && (
+              <AgentsPanel meetingId={meeting.id} canStart={isOwner || verifiedOwner === null} />
+            )}
+            {activeTab === "protocol" && (
+              <ProtocolPanel meetingId={meeting.id} canGenerate={isOwner || (verifiedOwner === null && technical)} />
+            )}
             {activeTab === "surface" && <SharedSurface meetingId={meeting.id} />}
           </div>
         </div>

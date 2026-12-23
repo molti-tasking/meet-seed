@@ -7,8 +7,8 @@ import { Track } from "livekit-client";
 /**
  * When the local participant is screen-sharing, samples frames from the shared
  * track and sends them to the vision endpoint, which turns them into meeting
- * context items. Captures automatically on an interval (toggleable) plus a
- * manual capture.
+ * context items. Capture is manual by default (the sharer decides what is worth
+ * keeping); interval auto-capture can be switched on.
  */
 export function useScreenShareCapture(meetingId: string) {
   const { localParticipant } = useLocalParticipant();
@@ -17,7 +17,7 @@ export function useScreenShareCapture(meetingId: string) {
   const isSharing = Boolean(pub?.videoTrack);
 
   const [capturing, setCapturing] = useState(false);
-  const [auto, setAuto] = useState(true);
+  const [auto, setAuto] = useState(false);
   const [count, setCount] = useState(0);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Octokit } from "@octokit/rest";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { ownerGuardById } from "@/lib/session";
 import { parseRepoUrl } from "@/lib/github";
 import { isGithubAppConfigured, mintInstallationToken } from "@/lib/githubApp";
 
@@ -27,6 +28,8 @@ export async function POST(
   if (!request) {
     return NextResponse.json({ error: "Request not found" }, { status: 404 });
   }
+  const denied = await ownerGuardById(id);
+  if (denied) return NextResponse.json({ error: denied }, { status: 403 });
   if (request.status !== "needs_review" || !request.prNumber) {
     return NextResponse.json(
       { error: "No open pull request to merge for this request" },

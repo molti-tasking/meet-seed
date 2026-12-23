@@ -80,6 +80,9 @@ export const meetings = pgTable("Meeting", {
   githubRepoUrl: text("githubRepoUrl"),
   // GitHub App installation id, set when a repo is connected to this room.
   githubInstallationId: text("githubInstallationId"),
+  // The signed-in user who created the meeting (the service provider /
+  // developer). Null for legacy or anonymously created meetings.
+  ownerId: text("ownerId").references(() => users.id, { onDelete: "set null" }),
   status: text("status").notNull().default("active"), // active | ended
   // Number of code chunks embedded for this meeting's repo (0 = not indexed).
   codebaseChunks: integer("codebaseChunks").notNull().default(0),
@@ -245,6 +248,11 @@ export const codeChangeRequests = pgTable(
       .notNull()
       .references(() => meetings.id, { onDelete: "cascade" }),
     sessionId: text("sessionId").notNull(), // Managed Agents session id
+    // spec      — writes an OpenSpec change (proposal/tasks/spec deltas) only
+    // implement — writes code (from action items, or from a spec run's change)
+    kind: text("kind").notNull().default("implement"),
+    // For an implement run started from a spec run: that spec run's id.
+    specRequestId: text("specRequestId"),
     // Ephemeral per-run vault holding the GitHub MCP token (archived when done).
     vaultId: text("vaultId"),
     repoUrl: text("repoUrl").notNull(),
@@ -260,3 +268,15 @@ export const codeChangeRequests = pgTable(
   },
   (t) => [index("CodeChangeRequest_meetingId_idx").on(t.meetingId)]
 );
+
+// The minutes of a meeting, generated on demand and replaced on each run: who
+// took part, what was decided, what is still open, and links to the branches /
+// pull requests (OpenSpec changes and implementations) that came out of it.
+export const meetingProtocols = pgTable("MeetingProtocol", {
+  meetingId: text("meetingId")
+    .primaryKey()
+    .references(() => meetings.id, { onDelete: "cascade" }),
+  participants: text("participants").notNull().default("[]"), // JSON string[]
+  markdown: text("markdown").notNull(),
+  createdAt: createdAt(),
+});

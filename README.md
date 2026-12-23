@@ -27,6 +27,9 @@ concrete technical action items.
 | ✅ MVP | AI-generated technical action items from transcript + context (Claude) |
 | ✅ MVP | DOM interaction capture on an in-app shared surface (rrweb) |
 | ✅ MVP | Kick off a coding agent that implements the action items and opens a PR (Anthropic Managed Agents), with one-click merge |
+| ✅ | Spec-first agents: **Write spec** turns action items into an OpenSpec change on a `spec/…` branch (draft PR, no code); **Implement this spec** starts a separate session that only sees that branch |
+| ✅ | Meeting protocol: participants, decisions, open questions, action items and links to the branches / PRs |
+| ✅ | Server-side owner: a meeting created while signed in is controlled by that user (start agents, merge, write protocol) |
 | 🔜 Next | Email-inbox context ingestion; GitHub OAuth app for per-room repo connection |
 | 🔜 Next | Cross-origin external-site DOM capture (needs injected script / extension) |
 | 🔜 Next | Server-side LiveKit Agents transcription for recording-grade accuracy |
@@ -60,7 +63,7 @@ worker with the Deepgram plugin — is noted as future work.
 ## Tech stack
 
 Next.js 16 (App Router) · TypeScript · Tailwind · LiveKit · Deepgram · Anthropic
-Claude (`claude-opus-4-8`) · Octokit · rrweb · Drizzle ORM + PostgreSQL.
+Claude (`ANTHROPIC_MODEL`, default `claude-opus-5-6`) · Octokit · rrweb · Drizzle ORM + PostgreSQL.
 
 ## Coding agent (meeting → merge request)
 
@@ -89,6 +92,25 @@ when the run finishes). No long-lived PAT is stored.
 
 Requires the Managed Agents beta on your Anthropic account. Repo source is
 cloned into Anthropic's hosted sandbox.
+
+## Agent sessions
+
+Three kinds of work, three separate contexts, with the git branch as the hand-off:
+
+1. **Meeting** — plain Messages API calls from this app (action items, topics,
+   protocol). State lives in Postgres.
+2. **Specification** — a Managed Agents session that writes an OpenSpec change
+   into `openspec/changes/…` of the connected repo and opens a draft PR.
+3. **Implementation** — a second Managed Agents session that checks out the spec
+   branch and implements exactly that change. It never sees the transcript.
+
+After upgrading, re-run `npm run setup:agent` once (the agent's system prompt
+changed) and apply the new migration with `npm run db:migrate`.
+
+Models: set `ANTHROPIC_MODEL` (default `claude-opus-5-6`) and optionally
+`ANTHROPIC_AGENT_MODEL`. For models missing from the price table in
+`src/lib/usage.ts`, set `ANTHROPIC_PRICE_IN` / `ANTHROPIC_PRICE_OUT` (USD per 1M
+tokens) so the cost estimate is right.
 
 ## Setup
 

@@ -30,7 +30,7 @@ function extractFiles(tarGz: Buffer): Promise<{ path: string; content: string }[
         return;
       }
       const chunks: Buffer[] = [];
-      stream.on("data", (c: Buffer) => chunks.push(c));
+      stream.on("data", (c) => chunks.push(c as Buffer));
       stream.on("end", () => {
         files.push({ path: rel, content: Buffer.concat(chunks).toString("utf8") });
         next();

@@ -14,6 +14,10 @@ import Anthropic from "@anthropic-ai/sdk";
  *   GITHUB_PAT=github_pat_... ANTHROPIC_API_KEY=sk-ant-... npm run setup:agent
  */
 
+// Keep in sync with src/lib/models.ts (this script runs outside Next.js).
+const AGENT_MODEL =
+  process.env.ANTHROPIC_AGENT_MODEL || process.env.ANTHROPIC_MODEL || "claude-opus-5-6";
+
 const GITHUB_MCP_URL = "https://api.githubcopilot.com/mcp/";
 
 async function main() {
@@ -31,17 +35,20 @@ async function main() {
   console.log("Creating agent…");
   const agent = await client.beta.agents.create({
     name: "Meeting Coding Agent",
-    model: "claude-opus-4-8",
+    model: AGENT_MODEL,
     system: [
-      "You are a senior software engineer. You receive technical action items",
-      "from a meeting and a checked-out GitHub repository in your workspace.",
-      "Work autonomously, but first determine the correct BASE branch: if the repo",
-      "has a single main branch use it; if there are multiple long-lived branches or",
-      "it is ambiguous which to target, STOP and ask rather than guessing. Then",
-      "implement the action items on a NEW branch off that base, keep changes minimal",
-      "and focused on exactly what was asked, run any available build or tests to",
-      "verify, commit, push the branch, and open a pull request using the GitHub",
-      "tools. NEVER merge — a human reviews.",
+      "You are a senior software engineer working on a checked-out GitHub",
+      "repository in your workspace. Each run gives you ONE kind of task in the",
+      "first message, and you do exactly that kind: either write a specification",
+      "(an OpenSpec change, no application code), or implement an approved",
+      "OpenSpec change that is already on a branch, or implement action items",
+      "from a meeting directly. Work autonomously. When you start a new branch,",
+      "first determine the correct BASE branch: if the repo has a single main",
+      "branch use it; if it is ambiguous which to target, STOP and ask rather than",
+      "guessing. Keep changes minimal and focused on exactly what was asked, run",
+      "any available build or tests when you changed code, commit, push, and open",
+      "or update a pull request using the GitHub tools. NEVER merge — a human",
+      "reviews.",
       "Only stop to ask if you are genuinely blocked or need a decision you cannot",
       "reasonably make on your own; when you ask, pose ONE concise question and end",
       "your turn — a human will reply and you continue. The human may also send you",

@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { MeetingRoom } from "@/components/MeetingRoom";
+import { getCurrentUser } from "@/lib/session";
 
 export default async function MeetingPage({
   params,
@@ -17,6 +18,10 @@ export default async function MeetingPage({
     .limit(1);
 
   if (!meeting) notFound();
+
+  const user = await getCurrentUser();
+  // null = ownerless (legacy) meeting: the creating browser's marker decides.
+  const verifiedOwner = meeting.ownerId ? user?.id === meeting.ownerId : null;
 
   let glossary: string[] = [];
   try {
@@ -56,6 +61,7 @@ export default async function MeetingPage({
 
   return (
     <MeetingRoom
+      verifiedOwner={verifiedOwner}
       meeting={{
         id: meeting.id,
         title: meeting.title,
