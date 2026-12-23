@@ -16,9 +16,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Meeting Intelligence",
+  title: "Meet by seedlabs",
   description:
-    "Self-capturing consulting meetings: transcription, context, and AI action items",
+    "Client meetings for software teams: live transcript, a specification in your repository, and a protocol afterwards.",
 };
 
 export default function RootLayout({
