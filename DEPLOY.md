@@ -32,7 +32,7 @@ The repo ships a `Dockerfile`. In Coolify:
 | `NEXT_PUBLIC_LIVEKIT_URL` | **Mark as "Build Variable".** `NEXT_PUBLIC_*` values are baked into the browser bundle at _build_ time, not read at runtime — if it's only a runtime var the client gets `undefined`. The `Dockerfile` already declares it as an `ARG`. |
 | `LIVEKIT_API_KEY`         | runtime                                                                                                                                                                                                                                 |
 | `LIVEKIT_API_SECRET`      | runtime                                                                                                                                                                                                                                 |
-| `DEEPGRAM_API_KEY`        | runtime                                                                                                                                                                                                                                 |
+| `DEEPGRAM_API_KEY`        | runtime — the key needs the **Member** role (Deepgram Console → API Keys → Create Key → Advanced). A default key gets `403 Insufficient permissions` and transcription stays off. |
 | `ANTHROPIC_API_KEY`       | runtime                                                                                                                                                                                                                                 |
 | `DATABASE_URL`            | see step 3                                                                                                                                                                                                                              |
 
@@ -49,8 +49,10 @@ Sign-in uses Auth.js (NextAuth v5). Set these runtime env vars:
 - `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` — a **GitHub OAuth App** (separate from
   the repo GitHub App), with callback `https://<your-domain>/api/auth/callback/github`.
 
-Auth.js derives callback URLs from the request host (`trustHost: true` is set for
-Coolify/Traefik); optionally set `AUTH_URL=https://<your-domain>` to pin it.
+**Set `AUTH_URL=https://<your-domain>` and `APP_URL=https://<your-domain>`** (full
+URL with `https://`, no trailing slash). Behind Coolify's proxy the app otherwise
+builds sign-in links and GitHub redirects for `localhost:3000`; a value without
+the scheme makes every `/api/auth/*` route fail with HTTP 500.
 
 ## 2. LiveKit
 
@@ -79,7 +81,9 @@ infra.
 The app uses Drizzle ORM against Postgres (`src/db/schema.ts`), with a generated
 migration committed under `drizzle/`.
 
-1. In Coolify, create a **PostgreSQL** resource (one click).
+1. In Coolify, create a **PostgreSQL** resource and set its image to
+   `pgvector/pgvector:pg17` — a migration runs `CREATE EXTENSION vector`, which
+   the stock Postgres image does not ship.
 2. Copy its connection string into the app's `DATABASE_URL` env var. If the
    database runs inside the same Coolify project, use the **internal** hostname
    Coolify gives you (e.g. `postgresql://user:pass@<service>:5432/<db>`) so
@@ -124,6 +128,7 @@ on the app in Coolify.
 - **GitHub App (preferred, per-meeting):** register an App (Contents + Pull
   requests: write, Metadata: read), set its Setup URL to
   `https://<your-domain>/api/github/app/callback` with "Redirect on update" on,
+  (without both, GitHub leaves you on its own page after installing),
   and set `GITHUB_APP_ID` / `GITHUB_APP_SLUG` / `GITHUB_APP_PRIVATE_KEY`. Each
   room connects its own repo; tokens are short-lived and repo-scoped, nothing
   long-lived is stored.

@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 import { Octokit } from "@octokit/rest";
 import { desc, eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import { isGithubAppConfigured, mintInstallationToken } from "@/lib/githubApp";
+import {
+  isGithubAppConfigured,
+  listAppInstallationIds,
+  mintInstallationToken,
+} from "@/lib/githubApp";
 import { log } from "@/lib/logger";
 
 // List the repositories the connected GitHub App installation can access, so the
@@ -44,6 +48,20 @@ export async function GET(
       .limit(1);
     installationId = recent?.id ?? null;
     inherited = !!installationId;
+  }
+  // Nothing recorded yet (e.g. a fresh database) but the App may already be
+  // installed on GitHub. If it is installed in exactly one place, adopt that —
+  // with several we don't guess; the user connects explicitly.
+  if (!installationId) {
+    try {
+      const ids = await listAppInstallationIds();
+      if (ids.length === 1) {
+        installationId = ids[0];
+        inherited = true;
+      }
+    } catch (err) {
+      log.warn("github/repos: could not list app installations", { meetingId: id, err });
+    }
   }
   if (!installationId) {
     return NextResponse.json({ repos: [], installationId: null, inherited: false });
