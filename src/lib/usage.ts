@@ -45,7 +45,6 @@ export async function recordUsage(
     | "action_items"
     | "vision"
     | "coding_agent"
-    | "spec"
     | "feedback"
     | "transcript_topics"
     | "protocol",

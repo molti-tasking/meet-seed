@@ -3,12 +3,11 @@
 import { useEffect, useState } from "react";
 import "@livekit/components-styles";
 import { LiveKitRoom, RoomAudioRenderer, ControlBar } from "@livekit/components-react";
-import { Loader2 } from "lucide-react";
+import { Check, Loader2, UserPlus } from "lucide-react";
 import { VideoGrid } from "./VideoGrid";
 import { TranscriptPanel } from "./TranscriptPanel";
 import { ContextSidebar } from "./ContextSidebar";
 import { ActionItemsPanel } from "./ActionItemsPanel";
-import { SharedSurface } from "./SharedSurface";
 import { AgentsPanel } from "./AgentsPanel";
 import { FeedbackPanel, type FeatureRequest } from "./FeedbackPanel";
 import { RolesPanel } from "./RolesPanel";
@@ -32,7 +31,6 @@ export type Meeting = {
   roomName: string;
   githubRepoUrl: string | null;
   githubInstallationId: string | null;
-  codebaseChunks: number;
   language: string;
   glossary: string[];
   transcript: {
@@ -140,7 +138,7 @@ export function MeetingRoom({
       audio
       video
       data-lk-theme="default"
-      className="dark h-screen"
+      className="dark h-dvh"
       onError={(e) => console.error("[livekit] room error:", e.message, e)}
       onConnected={() => console.info("[livekit] connected", serverUrl)}
       onDisconnected={(reason) => console.warn("[livekit] disconnected", reason)}
@@ -151,7 +149,16 @@ export function MeetingRoom({
   );
 }
 
-type Tab = "context" | "feedback" | "people" | "agents" | "protocol" | "surface";
+// "transcript" and "actions" are tabs on phones only; from md up those two
+// panels have their own column on the right and are always visible.
+type Tab =
+  | "context"
+  | "feedback"
+  | "people"
+  | "agents"
+  | "protocol"
+  | "transcript"
+  | "actions";
 
 function MeetingWorkspace({
   meeting,
@@ -173,52 +180,73 @@ function MeetingWorkspace({
     tab === "context" ||
     tab === "feedback" ||
     tab === "protocol" ||
-    tab === "surface" ||
+    tab === "transcript" ||
+    tab === "actions" ||
     (tab === "agents" && technical) ||
     (tab === "people" && isOwner);
   const activeTab: Tab = tabAllowed ? tab : "context";
+  // A phone-only tab is selected: on phones the right-hand column takes over
+  // the content area; on desktop the left area falls back to Context.
+  const sideTab = activeTab === "transcript" || activeTab === "actions";
 
+  // Layout: one column on phones (video, tabs, content, controls — the left
+  // column dissolves via `contents` so its children can be ordered around the
+  // side panels); two columns from md up. Transcript and action items are
+  // always mounted — the transcript panel owns the live transcription, so
+  // hiding it must not unmount it.
   return (
-    <div className="grid h-screen grid-cols-[1fr_380px] grid-rows-[1fr_auto] bg-background text-foreground">
-      <div className="row-span-2 flex flex-col overflow-hidden">
-        <div className="h-1/2 min-h-0 border-b border-border">
+    <div className="flex h-dvh flex-col bg-background text-foreground md:grid md:grid-cols-[1fr_380px]">
+      <div className="contents md:flex md:min-h-0 md:flex-col md:overflow-hidden">
+        <div className="order-1 h-[34dvh] min-h-0 shrink-0 border-b border-border md:h-1/2 md:shrink">
           <VideoGrid />
         </div>
-        <ScreenShareCapture meetingId={meeting.id} />
-        <div className="flex min-h-0 flex-1 flex-col">
-          <div className="flex gap-1 border-b border-border px-2 pt-2">
+        <div className="order-2">
+          <ScreenShareCapture meetingId={meeting.id} />
+        </div>
+        <div
+          className={`order-3 flex min-h-0 flex-col md:flex-1 ${sideTab ? "flex-none" : "flex-1"}`}
+        >
+          <div className="flex items-end gap-2 border-b border-border px-2 pt-2">
+            <div className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto">
             <TabButton active={activeTab === "context"} onClick={() => setTab("context")}>
               Context
             </TabButton>
-            <TabButton active={activeTab === "feedback"} onClick={() => setTab("feedback")}>
-              Feedback
-            </TabButton>
-            {isOwner && (
-              <TabButton active={activeTab === "people"} onClick={() => setTab("people")}>
-                People
+            <span className="contents md:hidden">
+              <TabButton active={activeTab === "transcript"} onClick={() => setTab("transcript")}>
+                Transcript
               </TabButton>
-            )}
+              <TabButton active={activeTab === "actions"} onClick={() => setTab("actions")}>
+                Actions
+              </TabButton>
+            </span>
+            <TabButton active={activeTab === "protocol"} onClick={() => setTab("protocol")}>
+              Protocol
+            </TabButton>
             {technical && (
               <TabButton active={activeTab === "agents"} onClick={() => setTab("agents")}>
                 Agents
               </TabButton>
             )}
-            <TabButton active={activeTab === "protocol"} onClick={() => setTab("protocol")}>
-              Protocol
+            {isOwner && (
+              <TabButton active={activeTab === "people"} onClick={() => setTab("people")}>
+                People
+              </TabButton>
+            )}
+            <TabButton active={activeTab === "feedback"} onClick={() => setTab("feedback")}>
+              Feedback
             </TabButton>
-            <TabButton active={activeTab === "surface"} onClick={() => setTab("surface")}>
-              Shared surface
-            </TabButton>
+            </div>
+            {isOwner && <InviteButton roomName={meeting.roomName} title={meeting.title} />}
           </div>
-          <div className="min-h-0 flex-1">
-            {activeTab === "context" && (
+          <div className={`min-h-0 flex-1 ${sideTab ? "hidden md:block" : ""}`}>
+            {(activeTab === "context" || sideTab) && (
               <ContextSidebar
                 meetingId={meeting.id}
                 initialContext={meeting.context}
                 initialRepoUrl={meeting.githubRepoUrl}
                 githubInstallationId={meeting.githubInstallationId}
-                codebaseChunks={meeting.codebaseChunks}
                 initialGlossary={meeting.glossary}
+                canManage={technical}
               />
             )}
             {activeTab === "feedback" && (
@@ -240,17 +268,33 @@ function MeetingWorkspace({
               <AgentsPanel meetingId={meeting.id} canStart={isOwner || verifiedOwner === null} />
             )}
             {activeTab === "protocol" && (
-              <ProtocolPanel meetingId={meeting.id} canGenerate={isOwner || (verifiedOwner === null && technical)} />
+              <ProtocolPanel
+                meetingId={meeting.id}
+                canGenerate={isOwner || (verifiedOwner === null && technical)}
+              />
             )}
-            {activeTab === "surface" && <SharedSurface meetingId={meeting.id} />}
           </div>
         </div>
-        <ControlBar />
-        {technical && <UsageFooter meetingId={meeting.id} />}
+        <div className="order-5 shrink-0 overflow-x-auto">
+          <ControlBar />
+        </div>
+        {technical && (
+          <div className="order-6 hidden md:block">
+            <UsageFooter meetingId={meeting.id} />
+          </div>
+        )}
       </div>
 
-      <div className="flex min-h-0 flex-col border-l border-border">
-        <div className="h-1/2 min-h-0 border-b border-border">
+      <div
+        className={`order-4 min-h-0 flex-1 flex-col border-border md:flex md:border-l ${
+          sideTab ? "flex" : "hidden"
+        }`}
+      >
+        <div
+          className={`min-h-0 border-border md:block md:h-1/2 md:border-b ${
+            activeTab === "transcript" ? "h-full" : "hidden"
+          }`}
+        >
           <TranscriptPanel
             meetingId={meeting.id}
             initialLanguage={meeting.language}
@@ -259,11 +303,48 @@ function MeetingWorkspace({
             initialGlossary={meeting.glossary}
           />
         </div>
-        <div className="h-1/2 min-h-0">
-          <ActionItemsPanel meetingId={meeting.id} initialItems={meeting.actionItems} />
+        <div
+          className={`min-h-0 md:block md:h-1/2 ${activeTab === "actions" ? "h-full" : "hidden"}`}
+        >
+          <ActionItemsPanel
+            meetingId={meeting.id}
+            initialItems={meeting.actionItems}
+            canEdit={technical}
+          />
         </div>
       </div>
     </div>
+  );
+}
+
+// Copies the meeting link, or opens the phone's share sheet where there is one.
+// Anyone with the link can join as a guest by entering a name.
+function InviteButton({ roomName, title }: { roomName: string; title: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function invite() {
+    const url = `${window.location.origin}/meeting/${roomName}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text: `Join "${title}"`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* share sheet dismissed or clipboard unavailable */
+    }
+  }
+
+  return (
+    <button
+      onClick={invite}
+      className="mb-1 inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+    >
+      {copied ? <Check className="size-3.5" /> : <UserPlus className="size-3.5" />}
+      {copied ? "Link copied" : "Invite"}
+    </button>
   );
 }
 
@@ -279,7 +360,7 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={`rounded-t-md px-3 py-1.5 text-xs font-medium transition-colors ${
+      className={`shrink-0 whitespace-nowrap rounded-t-md px-3 py-1.5 text-xs font-medium transition-colors ${
         active ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
       }`}
     >

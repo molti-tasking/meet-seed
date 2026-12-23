@@ -2,9 +2,6 @@ import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { isCodingAgentConfigured, startCodingSession } from "@/lib/agents";
-import { isEmbeddingConfigured } from "@/lib/embeddings";
-import { retrieveRelevantCode } from "@/lib/codebase";
-import { synthesizeSpec } from "@/lib/ai";
 import { log } from "@/lib/logger";
 import { ownerGuard } from "@/lib/session";
 
@@ -150,29 +147,11 @@ export async function POST(
     }));
   }
 
-  // If the codebase is indexed, retrieve the most relevant code and synthesize a
-  // short, code-grounded spec to drive the agent. Falls back to action items.
-  let spec: string | undefined;
-  if (mode === "implement" && meeting.codebaseChunks > 0 && isEmbeddingConfigured()) {
-    try {
-      const query = actionItems.map((a) => `${a.title}. ${a.description}`).join("\n");
-      const relevantCode = await retrieveRelevantCode(id, query, 8);
-      spec = await synthesizeSpec(id, { title: meeting.title, actionItems, relevantCode });
-      log.info("code-change: synthesized spec from indexed codebase", {
-        meetingId: id,
-        retrieved: relevantCode.length,
-      });
-    } catch (err) {
-      log.warn("code-change: spec synthesis failed, using raw action items", { meetingId: id, err });
-    }
-  }
-
   log.info("code-change: starting agent", {
     meetingId: id,
     mode,
     repo: meeting.githubRepoUrl,
     items: actionItems.length,
-    grounded: Boolean(spec),
   });
 
   let started: { sessionId: string; vaultId?: string };
@@ -183,7 +162,6 @@ export async function POST(
       branch,
       installationId: meeting.githubInstallationId,
       actionItems,
-      spec,
       mode,
       prUrl: specRequest?.prUrl,
     });

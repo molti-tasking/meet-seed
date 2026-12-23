@@ -26,9 +26,12 @@ type Draft = { title: string; description: string; priority: string };
 export function ActionItemsPanel({
   meetingId,
   initialItems,
+  canEdit,
 }: {
   meetingId: string;
   initialItems: ActionItem[];
+  // Guests read the list; generating, editing and deleting is for the team.
+  canEdit: boolean;
 }) {
   const [items, setItems] = useState<ActionItem[]>(initialItems);
   const [busy, setBusy] = useState(false);
@@ -114,10 +117,12 @@ export function ActionItemsPanel({
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Action items
         </h2>
-        <Button size="sm" onClick={generate} disabled={busy} className="gap-1.5">
-          {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
-          {busy ? "Generating…" : "Generate"}
-        </Button>
+        {canEdit && (
+          <Button size="sm" onClick={generate} disabled={busy} className="gap-1.5">
+            {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
+            {busy ? "Generating…" : "Generate"}
+          </Button>
+        )}
       </div>
       {error && <p className="px-4 py-2 text-xs text-destructive">{error}</p>}
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
@@ -196,25 +201,29 @@ export function ActionItemsPanel({
                   {item.priority}
                 </span>
                 <h3 className="flex-1 text-sm font-medium text-foreground">{item.title}</h3>
-                <button
-                  onClick={() => startEdit(item)}
-                  className="text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
-                  title="Edit"
-                >
-                  <Pencil className="size-3.5" />
-                </button>
-                <button
-                  onClick={() => remove(item.id)}
-                  disabled={pending === item.id}
-                  className="text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
-                  title="Delete"
-                >
-                  {pending === item.id ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <Trash2 className="size-3.5" />
-                  )}
-                </button>
+{canEdit && (
+                  <>
+                  <button
+                    onClick={() => startEdit(item)}
+                    className="text-muted-foreground transition-opacity md:opacity-0 hover:text-foreground group-hover:opacity-100"
+                    title="Edit"
+                  >
+                    <Pencil className="size-3.5" />
+                  </button>
+                  <button
+                    onClick={() => remove(item.id)}
+                    disabled={pending === item.id}
+                    className="text-muted-foreground transition-opacity md:opacity-0 hover:text-destructive group-hover:opacity-100"
+                    title="Delete"
+                  >
+                    {pending === item.id ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="size-3.5" />
+                    )}
+                  </button>
+                  </>
+                )}
               </div>
               <p className="text-xs text-muted-foreground">{item.description}</p>
               {refs.length > 0 && (
