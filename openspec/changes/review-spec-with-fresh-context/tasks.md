@@ -14,7 +14,7 @@
 
 ## 3. Interface
 
-- [ ] 3.1 Show verdict and findings on the spec thread in `AgentsPanel`
+- [ ] 3.1 Show verdict and findings on the spec thread in `SpecRuns`
 - [ ] 3.2 Confirmation before implementing a no-go or unreviewed spec
 - [ ] 3.3 Per-meeting switch for automatic review
 

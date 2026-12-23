@@ -5,19 +5,6 @@ import { generateProtocol } from "@/lib/ai";
 import { ownerGuard } from "@/lib/session";
 import { log } from "@/lib/logger";
 
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
-  const [protocol] = await db
-    .select()
-    .from(schema.meetingProtocols)
-    .where(eq(schema.meetingProtocols.meetingId, id))
-    .limit(1);
-  return NextResponse.json({ protocol: protocol ?? null });
-}
-
 // (Re)generate the minutes: decisions and open questions come from the
 // transcript via Claude; participants, action items and the branches / pull
 // requests are taken from what the meeting already recorded.
@@ -49,7 +36,7 @@ export async function POST(
       .select()
       .from(schema.transcriptSegments)
       .where(eq(schema.transcriptSegments.meetingId, id))
-      .orderBy(asc(schema.transcriptSegments.startTs)),
+      .orderBy(asc(schema.transcriptSegments.createdAt)),
     db
       .select()
       .from(schema.actionItems)

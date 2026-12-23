@@ -130,14 +130,17 @@ export const transcriptSegments = pgTable(
     text: text("text").notNull(),
     startTs: doublePrecision("startTs").notNull(), // seconds from meeting start
     isFinal: boolean("isFinal").notNull().default(true),
+    // The topic this line belongs to; null until the live pass has sorted it.
+    topicId: text("topicId"),
     createdAt: createdAt(),
   },
   (t) => [index("TranscriptSegment_meetingId_idx").on(t.meetingId)]
 );
 
-// A themed cluster of the transcript, produced on demand by clusterTranscript:
-// terminology normalized to the glossary, filler/off-topic lines dropped. The
-// meeting's rows are replaced wholesale on each "Organize" run (a snapshot).
+// What the conversation is about, one row per topic in the order they first came
+// up. Kept up to date while people talk (POST .../topics): new lines are sorted
+// into existing topics or open a new one, and `summary` is the one line shown for
+// it. Lines point back through TranscriptSegment.topicId.
 export const transcriptTopics = pgTable(
   "TranscriptTopic",
   {
@@ -147,7 +150,7 @@ export const transcriptTopics = pgTable(
       .references(() => meetings.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     summary: text("summary").notNull().default(""),
-    points: text("points").notNull().default("[]"), // JSON array of strings
+    points: text("points").notNull().default("[]"), // LEGACY — no longer written or read
     orderIndex: integer("orderIndex").notNull().default(0),
     createdAt: createdAt(),
   },
@@ -185,9 +188,8 @@ export const actionItems = pgTable(
   (t) => [index("ActionItem_meetingId_idx").on(t.meetingId)]
 );
 
-// In-meeting product feedback about the tool ITSELF (dogfooding): a participant
-// asks a question or files a feature/bug, Claude tidies it into a backlog entry,
-// and a technical user can hand it to a coding agent to fix early.
+// LEGACY — the in-meeting "Feedback" tab was removed. Kept so existing entries
+// are not dropped; remove in a later migration.
 export const featureRequests = pgTable(
   "FeatureRequest",
   {

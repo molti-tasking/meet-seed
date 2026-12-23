@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import { isCodingAgentConfigured, startCodingSession } from "@/lib/agents";
+import {
+  isCodingAgentConfigured,
+  startCodingSession,
+  type ActionItemBrief,
+} from "@/lib/agents";
+import { parseStrings } from "@/lib/meeting";
 import { log } from "@/lib/logger";
 import { ownerGuard } from "@/lib/session";
 
@@ -18,29 +23,20 @@ export async function GET(
   return NextResponse.json({ requests });
 }
 
-// Kick off an agent run for this meeting against the connected repo. Three
-// kinds, each its own Managed Agents session so their contexts stay separate:
-//   { mode: "spec" }            write the action items up as an OpenSpec change
-//                               on a new branch (no code) — the default
-//   { specRequestId }           implement the OpenSpec change of that spec run,
-//                               on its branch; the session only sees the branch
-//   { mode: "implement" } or    implement directly from the action items / a
-//   { featureRequestId }        single in-meeting product feedback item
+// Start an agent run against the connected repo. Two kinds, each its own Managed
+// Agents session so their contexts stay separate:
+//   {}                  write the action items up as an OpenSpec change on a new
+//                       branch (no code)
+//   { specRequestId }   implement the OpenSpec change of that spec run, on its
+//                       branch; the session only sees the branch
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
-  const featureRequestId =
-    typeof body.featureRequestId === "string" ? body.featureRequestId : null;
   const specRequestId =
     typeof body.specRequestId === "string" ? body.specRequestId : null;
-  const mode: "spec" | "implement" | "implement_spec" = specRequestId
-    ? "implement_spec"
-    : featureRequestId || body.mode === "implement"
-      ? "implement"
-      : "spec";
 
   if (!isCodingAgentConfigured()) {
     return NextResponse.json(
@@ -67,7 +63,7 @@ export async function POST(
   }
 
   const suffix = Math.random().toString(36).slice(2, 7);
-  let branch = `${mode === "spec" ? "spec" : "meeting"}/${meeting.roomName}-${suffix}`;
+  let branch = `spec/${meeting.roomName}-${suffix}`;
 
   // Implementing a spec: reuse the spec run's branch + PR; nothing else is needed.
   let specRequest: typeof schema.codeChangeRequests.$inferSelect | undefined;
@@ -94,40 +90,8 @@ export async function POST(
     branch = specRequest.branch;
   }
 
-  // The task is either a single feedback item (when targeted) or the meeting's
-  // action items.
-  let actionItems: {
-    title: string;
-    description: string;
-    fileRefs: string[];
-    priority: string;
-  }[];
-  let featureRequest:
-    | typeof schema.featureRequests.$inferSelect
-    | undefined;
-  if (specRequest) {
-    actionItems = [];
-  } else if (featureRequestId) {
-    [featureRequest] = await db
-      .select()
-      .from(schema.featureRequests)
-      .where(eq(schema.featureRequests.id, featureRequestId))
-      .limit(1);
-    if (!featureRequest) {
-      return NextResponse.json(
-        { error: "Feature request not found" },
-        { status: 404 }
-      );
-    }
-    actionItems = [
-      {
-        title: featureRequest.title,
-        description: featureRequest.detail || featureRequest.title,
-        fileRefs: [],
-        priority: featureRequest.kind === "bug" ? "high" : "medium",
-      },
-    ];
-  } else {
+  let actionItems: ActionItemBrief[] = [];
+  if (!specRequest) {
     const items = await db
       .select()
       .from(schema.actionItems)
@@ -142,14 +106,15 @@ export async function POST(
     actionItems = items.map((a) => ({
       title: a.title,
       description: a.description,
-      fileRefs: safeParseRefs(a.fileRefs),
+      fileRefs: parseStrings(a.fileRefs),
       priority: a.priority,
     }));
   }
 
+  const kind = specRequest ? "implement" : "spec";
   log.info("code-change: starting agent", {
     meetingId: id,
-    mode,
+    kind,
     repo: meeting.githubRepoUrl,
     items: actionItems.length,
   });
@@ -162,7 +127,7 @@ export async function POST(
       branch,
       installationId: meeting.githubInstallationId,
       actionItems,
-      mode,
+      kind,
       prUrl: specRequest?.prUrl,
     });
   } catch (err) {
@@ -181,28 +146,11 @@ export async function POST(
       vaultId: started.vaultId ?? null,
       repoUrl: meeting.githubRepoUrl,
       branch,
-      kind: mode === "spec" ? "spec" : "implement",
+      kind,
       specRequestId: specRequest?.id ?? null,
       status: "running",
     })
     .returning();
 
-  // Reflect that this feedback item is now being worked on.
-  if (featureRequest) {
-    await db
-      .update(schema.featureRequests)
-      .set({ status: "planned" })
-      .where(eq(schema.featureRequests.id, featureRequest.id));
-  }
-
   return NextResponse.json({ request }, { status: 201 });
-}
-
-function safeParseRefs(raw: string): string[] {
-  try {
-    const v = JSON.parse(raw);
-    return Array.isArray(v) ? v : [];
-  } catch {
-    return [];
-  }
 }

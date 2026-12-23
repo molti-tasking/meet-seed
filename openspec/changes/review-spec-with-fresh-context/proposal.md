@@ -23,6 +23,6 @@ The agent that writes a specification has heard the whole discussion, so it cann
 
 - `agents.ts`: a third brief and run kind (`review`) next to `spec` and `implement`.
 - `CodeChangeRequest`: stores the review outcome and findings, linked to the spec run.
-- `AgentsPanel`: shows findings and the go / no-go on the spec thread.
+- `SpecRuns`: shows findings and the go / no-go on the spec thread.
 - Uses `meeting-decisions` (see `share-decisions-with-participants`) for findings that are questions; works without it by showing them on the run only.
 - One more Managed Agents session per spec, so more cost and a few more minutes before "Spec ready".

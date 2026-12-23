@@ -5,16 +5,14 @@ import "@livekit/components-styles";
 import { LiveKitRoom, RoomAudioRenderer, ControlBar } from "@livekit/components-react";
 import { Check, Loader2, UserPlus } from "lucide-react";
 import { VideoGrid } from "./VideoGrid";
-import { TranscriptPanel } from "./TranscriptPanel";
-import { ContextSidebar } from "./ContextSidebar";
-import { ActionItemsPanel } from "./ActionItemsPanel";
-import { AgentsPanel } from "./AgentsPanel";
-import { FeedbackPanel, type FeatureRequest } from "./FeedbackPanel";
-import { RolesPanel } from "./RolesPanel";
-import { ProtocolPanel } from "./ProtocolPanel";
+import { ConversationPanel } from "./ConversationPanel";
+import { ResultsPanel } from "./ResultsPanel";
+import { SetupPanel } from "./SetupPanel";
 import { ScreenShareCapture } from "./ScreenShareCapture";
-import { UsageFooter } from "./UsageFooter";
+import { useConversation } from "@/hooks/useConversation";
+import { useMeeting } from "@/hooks/useMeeting";
 import { useMeetingRoles } from "@/hooks/useMeetingRoles";
+import type { Meeting } from "@/lib/meeting";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,32 +22,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-
-export type Meeting = {
-  id: string;
-  title: string;
-  roomName: string;
-  githubRepoUrl: string | null;
-  githubInstallationId: string | null;
-  language: string;
-  glossary: string[];
-  transcript: {
-    id: string;
-    speakerIdentity: string;
-    speakerLabel: string;
-    text: string;
-  }[];
-  topics: { id: string; title: string; summary: string; points: string }[];
-  context: { id: string; type: string; content: string }[];
-  actionItems: {
-    id: string;
-    title: string;
-    description: string;
-    fileRefs: string;
-    priority: string;
-  }[];
-  featureRequests: FeatureRequest[];
-};
 
 export function MeetingRoom({
   meeting,
@@ -144,174 +116,78 @@ export function MeetingRoom({
       onDisconnected={(reason) => console.warn("[livekit] disconnected", reason)}
     >
       <RoomAudioRenderer />
-      <MeetingWorkspace meeting={meeting} isOwner={isOwner} verifiedOwner={verifiedOwner} />
+      <MeetingWorkspace initial={meeting} isOwner={isOwner} />
     </LiveKitRoom>
   );
 }
 
-// "transcript" and "actions" are tabs on phones only; from md up those two
-// panels have their own column on the right and are always visible.
-type Tab =
-  | "context"
-  | "feedback"
-  | "people"
-  | "agents"
-  | "protocol"
-  | "transcript"
-  | "actions";
+const TABS = [
+  { id: "conversation", label: "Conversation" },
+  { id: "results", label: "Results" },
+  { id: "setup", label: "Setup" },
+] as const;
+type Tab = (typeof TABS)[number]["id"];
 
-function MeetingWorkspace({
-  meeting,
-  isOwner,
-  verifiedOwner,
-}: {
-  meeting: Meeting;
-  isOwner: boolean;
-  verifiedOwner: boolean | null;
-}) {
-  const { myRole, roleMap, setRole, participants, localIdentity } =
-    useMeetingRoles(isOwner);
-  const technical = myRole === "owner" || myRole === "technical";
-  const [tab, setTab] = useState<Tab>("context");
+/**
+ * The room: the call, and beside it (below it on a phone) one panel with what is
+ * being said, what comes out of it, and what the meeting works with.
+ */
+function MeetingWorkspace({ initial, isOwner }: { initial: Meeting; isOwner: boolean }) {
+  const state = useMeeting(initial);
+  const { meeting } = state;
+  const speaking = useConversation(state, isOwner);
+  const { myRole, roleMap, setRole, participants, localIdentity } = useMeetingRoles(isOwner);
+  const technical = myRole !== "business";
+  const [tab, setTab] = useState<Tab>("conversation");
 
-  // Derive the visible tab so a role change can't strand someone on a tab they
-  // no longer have access to (no setState-in-effect needed).
-  const tabAllowed =
-    tab === "context" ||
-    tab === "feedback" ||
-    tab === "protocol" ||
-    tab === "transcript" ||
-    tab === "actions" ||
-    (tab === "agents" && technical) ||
-    (tab === "people" && isOwner);
-  const activeTab: Tab = tabAllowed ? tab : "context";
-  // A phone-only tab is selected: on phones the right-hand column takes over
-  // the content area; on desktop the left area falls back to Context.
-  const sideTab = activeTab === "transcript" || activeTab === "actions";
-
-  // Layout: one column on phones (video, tabs, content, controls — the left
-  // column dissolves via `contents` so its children can be ordered around the
-  // side panels); two columns from md up. Transcript and action items are
-  // always mounted — the transcript panel owns the live transcription, so
-  // hiding it must not unmount it.
   return (
-    <div className="flex h-dvh flex-col bg-background text-foreground md:grid md:grid-cols-[1fr_380px]">
-      <div className="contents md:flex md:min-h-0 md:flex-col md:overflow-hidden">
-        <div className="order-1 h-[34dvh] min-h-0 shrink-0 border-b border-border md:h-1/2 md:shrink">
-          <VideoGrid />
-        </div>
-        <div className="order-2">
+    <div className="flex h-dvh flex-col bg-background text-foreground">
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2">
+        <h1 className="min-w-0 truncate font-heading text-sm font-semibold">{meeting.title}</h1>
+        {isOwner && <InviteButton roomName={meeting.roomName} title={meeting.title} />}
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="flex h-[30dvh] shrink-0 flex-col md:h-auto md:min-w-0 md:flex-1 md:shrink">
           <ScreenShareCapture meetingId={meeting.id} />
-        </div>
-        <div
-          className={`order-3 flex min-h-0 flex-col md:flex-1 ${sideTab ? "flex-none" : "flex-1"}`}
-        >
-          <div className="flex items-end gap-2 border-b border-border px-2 pt-2">
-            <div className="flex min-w-0 flex-1 items-end gap-1 overflow-x-auto">
-            <TabButton active={activeTab === "context"} onClick={() => setTab("context")}>
-              Context
-            </TabButton>
-            <span className="contents md:hidden">
-              <TabButton active={activeTab === "transcript"} onClick={() => setTab("transcript")}>
-                Transcript
-              </TabButton>
-              <TabButton active={activeTab === "actions"} onClick={() => setTab("actions")}>
-                Actions
-              </TabButton>
-            </span>
-            <TabButton active={activeTab === "protocol"} onClick={() => setTab("protocol")}>
-              Protocol
-            </TabButton>
-            {technical && (
-              <TabButton active={activeTab === "agents"} onClick={() => setTab("agents")}>
-                Agents
-              </TabButton>
-            )}
-            {isOwner && (
-              <TabButton active={activeTab === "people"} onClick={() => setTab("people")}>
-                People
-              </TabButton>
-            )}
-            <TabButton active={activeTab === "feedback"} onClick={() => setTab("feedback")}>
-              Feedback
-            </TabButton>
-            </div>
-            {isOwner && <InviteButton roomName={meeting.roomName} title={meeting.title} />}
+          <div className="min-h-0 flex-1">
+            <VideoGrid />
           </div>
-          <div className={`min-h-0 flex-1 ${sideTab ? "hidden md:block" : ""}`}>
-            {(activeTab === "context" || sideTab) && (
-              <ContextSidebar
-                meetingId={meeting.id}
-                initialContext={meeting.context}
-                initialRepoUrl={meeting.githubRepoUrl}
-                githubInstallationId={meeting.githubInstallationId}
-                initialGlossary={meeting.glossary}
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col border-t md:w-[26rem] md:flex-none md:border-l md:border-t-0">
+          <div role="tablist" className="flex shrink-0 border-b">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                onClick={() => setTab(t.id)}
+                className={`min-h-11 flex-1 border-b-2 text-sm font-medium transition-colors ${
+                  tab === t.id
+                    ? "border-primary text-foreground"
+                    : "border-transparent text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" className="min-h-0 flex-1">
+            {tab === "conversation" && <ConversationPanel meeting={meeting} speaking={speaking} />}
+            {tab === "results" && (
+              <ResultsPanel state={state} canEdit={technical} isOwner={isOwner} />
+            )}
+            {tab === "setup" && (
+              <SetupPanel
+                state={state}
                 canManage={technical}
-              />
-            )}
-            {activeTab === "feedback" && (
-              <FeedbackPanel
-                meetingId={meeting.id}
-                initialRequests={meeting.featureRequests}
-                canBuild={technical}
-              />
-            )}
-            {activeTab === "people" && isOwner && (
-              <RolesPanel
-                participants={participants}
-                roleMap={roleMap}
-                setRole={setRole}
-                localIdentity={localIdentity}
-              />
-            )}
-            {activeTab === "agents" && technical && (
-              <AgentsPanel meetingId={meeting.id} canStart={isOwner || verifiedOwner === null} />
-            )}
-            {activeTab === "protocol" && (
-              <ProtocolPanel
-                meetingId={meeting.id}
-                canGenerate={isOwner || (verifiedOwner === null && technical)}
+                people={isOwner ? { participants, localIdentity, roleMap, setRole } : null}
               />
             )}
           </div>
         </div>
-        <div className="order-5 shrink-0 overflow-x-auto">
-          <ControlBar />
-        </div>
-        {technical && (
-          <div className="order-6 hidden md:block">
-            <UsageFooter meetingId={meeting.id} />
-          </div>
-        )}
       </div>
-
-      <div
-        className={`order-4 min-h-0 flex-1 flex-col border-border md:flex md:border-l ${
-          sideTab ? "flex" : "hidden"
-        }`}
-      >
-        <div
-          className={`min-h-0 border-border md:block md:h-1/2 md:border-b ${
-            activeTab === "transcript" ? "h-full" : "hidden"
-          }`}
-        >
-          <TranscriptPanel
-            meetingId={meeting.id}
-            initialLanguage={meeting.language}
-            initialFinals={meeting.transcript}
-            initialTopics={meeting.topics}
-            initialGlossary={meeting.glossary}
-          />
-        </div>
-        <div
-          className={`min-h-0 md:block md:h-1/2 ${activeTab === "actions" ? "h-full" : "hidden"}`}
-        >
-          <ActionItemsPanel
-            meetingId={meeting.id}
-            initialItems={meeting.actionItems}
-            canEdit={technical}
-          />
-        </div>
+      <div className="shrink-0 overflow-x-auto">
+        <ControlBar />
       </div>
     </div>
   );
@@ -340,31 +216,10 @@ function InviteButton({ roomName, title }: { roomName: string; title: string }) 
   return (
     <button
       onClick={invite}
-      className="mb-1 inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+      className="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90"
     >
       {copied ? <Check className="size-3.5" /> : <UserPlus className="size-3.5" />}
       {copied ? "Link copied" : "Invite"}
-    </button>
-  );
-}
-
-function TabButton({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className={`shrink-0 whitespace-nowrap rounded-t-md px-3 py-1.5 text-xs font-medium transition-colors ${
-        active ? "bg-card text-foreground" : "text-muted-foreground hover:text-foreground"
-      }`}
-    >
-      {children}
     </button>
   );
 }

@@ -28,45 +28,7 @@ export type ActionItemBrief = {
   priority: string;
 };
 
-// Build the task brief for a direct implementation run from the action items.
-// The final-line contract (PR_URL/PR_ERROR) is how we read the result back out.
-function buildBrief(args: {
-  meetingTitle: string;
-  repoUrl: string;
-  branch: string;
-  actionItems: ActionItemBrief[];
-}): string {
-  const task = args.actionItems
-      .map((a, i) => {
-        const refs = a.fileRefs.length
-          ? `\n   files: ${a.fileRefs.join(", ")}`
-          : "";
-        return `${i + 1}. [${a.priority}] ${a.title}\n   ${a.description}${refs}`;
-      })
-      .join("\n\n");
-
-  return [
-    `This task came out of the meeting "${args.meetingTitle}".`,
-    `The repository is checked out in your workspace (cloned from ${args.repoUrl}).`,
-    "",
-    "Implement the following:",
-    task,
-    "",
-    "First determine the correct BASE branch to start from. If the repository has a",
-    "single main branch, use it. If there are multiple long-lived branches (e.g.",
-    "main + develop/staging/release) or it is otherwise ambiguous which branch this",
-    "work should target, STOP and ask which base branch to use — do NOT guess.",
-    `Once the base is settled, create a NEW branch named "${args.branch}" off it.`,
-    "Keep changes minimal and focused on what was asked. Run any available build/tests",
-    "to verify. Commit, push the branch, and open a pull request with the GitHub",
-    "tools. Do NOT merge it — a human reviews and merges.",
-    "",
-    "When finished, end your final message with exactly one of these lines:",
-    "  PR_URL: <the full URL of the pull request you opened>",
-    "  PR_ERROR: <a short reason you could not open one>",
-  ].join("\n");
-}
-
+// How we read the outcome back out of the agent's final message.
 const RESULT_CONTRACT = [
   "When finished, end your final message with exactly one of these lines:",
   "  PR_URL: <the full URL of the pull request>",
@@ -192,21 +154,13 @@ export async function startCodingSession(args: {
   branch: string;
   actionItems: ActionItemBrief[];
   installationId?: string | null;
-  // spec           — write an OpenSpec change only
-  // implement      — implement the action items directly (legacy path)
-  // implement_spec — implement the OpenSpec change already on `branch`
-  mode?: "spec" | "implement" | "implement_spec";
+  // spec      — write an OpenSpec change from the action items
+  // implement — implement the OpenSpec change already on `branch`
+  kind: "spec" | "implement";
   prUrl?: string | null;
 }): Promise<{ sessionId: string; vaultId?: string }> {
-  const mode = args.mode ?? "implement";
-  const brief =
-    mode === "spec"
-      ? buildSpecBrief(args)
-      : mode === "implement_spec"
-        ? buildImplementSpecBrief(args)
-        : buildBrief(args);
-  const titlePrefix =
-    mode === "spec" ? "Spec" : mode === "implement_spec" ? "Implement spec" : "Code changes";
+  const brief = args.kind === "spec" ? buildSpecBrief(args) : buildImplementSpecBrief(args);
+  const titlePrefix = args.kind === "spec" ? "Spec" : "Implement spec";
   const auth = await resolveGithubAuth({
     repoUrl: args.repoUrl,
     installationId: args.installationId,

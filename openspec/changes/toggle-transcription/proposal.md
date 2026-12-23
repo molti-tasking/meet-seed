@@ -22,5 +22,5 @@ Not everything said in a meeting belongs in the record: small talk at the start,
 
 - `Meeting` table: a new flag for the transcription state.
 - `PATCH /api/meetings/[id]`, `POST /api/meetings/[id]/transcript`, `POST /api/deepgram/token`.
-- `TranscriptPanel` and `useDeepgramTranscription` (already has an `enabled` switch that is hard-wired to on).
+- `useConversation` and `useDeepgramTranscription` (already has an `enabled` switch that is hard-wired to on).
 - Protocol and action items simply see fewer transcript lines; no change needed there.

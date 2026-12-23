@@ -1,21 +1,7 @@
 import { NextResponse } from "next/server";
-import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 
 const VALID_TYPES = new Set(["note", "link", "github"]);
-
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
-  const context = await db
-    .select()
-    .from(schema.contextItems)
-    .where(eq(schema.contextItems.meetingId, id))
-    .orderBy(asc(schema.contextItems.createdAt));
-  return NextResponse.json({ context });
-}
 
 // Add a piece of upfront/meanwhile context: a freeform note, a reference link,
 // or summarized GitHub repo context.

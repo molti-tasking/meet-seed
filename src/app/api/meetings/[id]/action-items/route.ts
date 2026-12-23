@@ -1,20 +1,7 @@
 import { NextResponse } from "next/server";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { generateActionItems } from "@/lib/ai";
-
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const { id } = await params;
-  const actionItems = await db
-    .select()
-    .from(schema.actionItems)
-    .where(eq(schema.actionItems.meetingId, id))
-    .orderBy(desc(schema.actionItems.createdAt));
-  return NextResponse.json({ actionItems });
-}
 
 // Assemble the meeting's transcript + context, ask Claude for structured action
 // items, and persist them.
@@ -38,7 +25,7 @@ export async function POST(
       .select()
       .from(schema.transcriptSegments)
       .where(eq(schema.transcriptSegments.meetingId, id))
-      .orderBy(asc(schema.transcriptSegments.startTs)),
+      .orderBy(asc(schema.transcriptSegments.createdAt)),
     db
       .select()
       .from(schema.contextItems)

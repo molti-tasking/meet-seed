@@ -22,6 +22,6 @@ A meeting can only work with a repository that already exists. When two people h
 
 - GitHub App permissions: needs repository creation (GitHub's narrower `repository_creation: write`, or repository administration on older setups). Existing installations must approve the new permission.
 - New route to create a repository; `githubApp.ts` gains the installation's account type and login.
-- `ContextSidebar`: a "New repository" form next to the repository picker.
+- `RepositoryPicker`: a "New repository" form next to the repository picker.
 - `agents.ts`: briefs handle an empty repository; a combined first run.
 - `DEPLOY.md` and `/help/github`: the extra permission.
