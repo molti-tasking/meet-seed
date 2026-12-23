@@ -68,7 +68,6 @@ export default async function MeetingPage({
         roomName: meeting.roomName,
         githubRepoUrl: meeting.githubRepoUrl,
         githubInstallationId: meeting.githubInstallationId,
-        codebaseChunks: meeting.codebaseChunks,
         language: meeting.language,
         glossary,
         transcript: transcript.map((t) => ({

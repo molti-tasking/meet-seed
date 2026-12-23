@@ -43,7 +43,8 @@ function add(set: Set<string>, raw: string) {
 }
 
 // Suggest candidate domain terms for the glossary, derived deterministically
-// from the connected repo's indexed file paths and the meeting's context items.
+// from the meeting's context items (plus file paths of a legacy code index, if
+// one exists for this meeting).
 // No AI call — cheap and predictable.
 export async function GET(
   _req: Request,

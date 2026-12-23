@@ -28,19 +28,15 @@ export type ActionItemBrief = {
   priority: string;
 };
 
-// Build the task brief the agent receives. When a synthesized, code-grounded
-// spec is available it's the task; otherwise the raw action items are. The
-// final-line contract (PR_URL/PR_ERROR) is how we read the result back out.
+// Build the task brief for a direct implementation run from the action items.
+// The final-line contract (PR_URL/PR_ERROR) is how we read the result back out.
 function buildBrief(args: {
   meetingTitle: string;
   repoUrl: string;
   branch: string;
   actionItems: ActionItemBrief[];
-  spec?: string;
 }): string {
-  const task =
-    args.spec ??
-    args.actionItems
+  const task = args.actionItems
       .map((a, i) => {
         const refs = a.fileRefs.length
           ? `\n   files: ${a.fileRefs.join(", ")}`
@@ -196,7 +192,6 @@ export async function startCodingSession(args: {
   branch: string;
   actionItems: ActionItemBrief[];
   installationId?: string | null;
-  spec?: string;
   // spec           — write an OpenSpec change only
   // implement      — implement the action items directly (legacy path)
   // implement_spec — implement the OpenSpec change already on `branch`
