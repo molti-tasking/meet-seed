@@ -31,6 +31,9 @@ COPY --from=builder /app/public ./public
 COPY --from=builder /app/drizzle ./drizzle
 COPY --from=builder /app/drizzle.config.ts ./drizzle.config.ts
 COPY --from=builder /app/package.json ./package.json
+# One-time agent setup (`npm run setup:agent`) can be run from the container's
+# terminal, so no local checkout is needed.
+COPY --from=builder /app/scripts ./scripts
 EXPOSE 3000
 # Apply pending migrations on boot (idempotent), then start the server.
 CMD ["sh", "-c", "npm run db:migrate && npm run start"]
