@@ -3,6 +3,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { generateProtocol } from "@/lib/ai";
 import { ownerGuard } from "@/lib/session";
+import { STATE_LABEL, itemProgress } from "@/lib/progress";
 import { log } from "@/lib/logger";
 
 // (Re)generate the minutes: decisions and open questions come from the
@@ -90,6 +91,7 @@ export async function POST(
     return `${what}: ${branch}${pr} — ${r.status.replace("_", " ")}`;
   });
 
+  const newestFirst = [...runs].reverse();
   const markdown = [
     `# ${meeting.title}`,
     "",
@@ -104,7 +106,7 @@ export async function POST(
     list(content.openQuestions),
     "",
     "## Action items",
-    list(items.map((a) => `${a.status === "done" ? "[done] " : ""}${a.title}`)),
+    list(items.map((a) => `${a.title} (${STATE_LABEL[itemProgress(a, newestFirst).state].toLowerCase()})`)),
     "",
     "## Branches and specifications",
     list(runLines),

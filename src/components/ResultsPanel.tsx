@@ -47,8 +47,11 @@ export function ResultsPanel({
             ? "Connect a repository in Setup first."
             : meeting.actionItems.length === 0
               ? "Generate action items first."
-              : null
+              : !meeting.actionItems.some((a) => a.state === "open")
+                ? "Every action item is done or already being worked on."
+                : null
         }
+        changed={changed}
       />
       <Protocol meetingId={meeting.id} markdown={meeting.protocol} changed={changed} canWrite={isOwner} />
       <div className="border-t pt-4">

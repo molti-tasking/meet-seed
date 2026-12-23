@@ -1,0 +1,1 @@
+ALTER TABLE "ActionItem" ADD COLUMN "specRequestId" text;

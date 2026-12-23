@@ -182,7 +182,11 @@ export const actionItems = pgTable(
     description: text("description").notNull(),
     fileRefs: text("fileRefs").notNull().default("[]"), // JSON array of file paths
     priority: text("priority").notNull().default("medium"), // low | medium | high
-    status: text("status").notNull().default("open"), // open | done
+    // open | done — "done" only when ticked off by hand; progress through agent
+    // runs is worked out from them (src/lib/progress.ts).
+    status: text("status").notNull().default("open"),
+    // The spec run that covers this item, if any.
+    specRequestId: text("specRequestId"),
     createdAt: createdAt(),
   },
   (t) => [index("ActionItem_meetingId_idx").on(t.meetingId)]

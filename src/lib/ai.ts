@@ -139,6 +139,8 @@ export async function generateActionItems(
     title: string;
     transcript: { speakerLabel: string; text: string }[];
     context: { type: string; content: string }[];
+    // Already on the list, whether done or not: only what is new comes back.
+    existing: { title: string; description: string }[];
   }
 ): Promise<GeneratedActionItem[]> {
   const text = await ask(meetingId, "action_items", {
@@ -152,6 +154,14 @@ export async function generateActionItems(
       "Produce concrete, technical action items for the next steps. Be specific:",
       "reference relevant files from the GitHub context in fileRefs when applicable,",
       "and set priority based on urgency and impact.",
+      ...(bundle.existing.length
+        ? [
+            "The items below are already on the list. Return only items that are not covered by them, and an empty list if nothing new was said.",
+            "",
+            "=== ALREADY LISTED ===",
+            ...bundle.existing.map((e) => `- ${e.title}: ${e.description}`),
+          ]
+        : []),
       "",
       "=== TRANSCRIPT ===",
       bundle.transcript.map((s) => `${s.speakerLabel}: ${s.text}`).join("\n") ||
