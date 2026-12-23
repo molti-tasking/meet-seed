@@ -108,16 +108,6 @@
 }
 
 @layer utilities {
-  .gradient-text {
-    background: linear-gradient(
-      135deg,
-      var(--color-primary) 0%,
-      var(--color-secondary) 100%
-    );
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
   .font-heading {
     font-family: var(--font-poppins), var(--font-sans);
   }
