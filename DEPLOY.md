@@ -105,13 +105,18 @@ and kept in sync on later ones, with no manual step.
 ## 3b. Coding agent (optional, for meeting → PR)
 
 The merge-request feature uses **Anthropic Managed Agents** (beta — must be
-enabled on your Anthropic account). Run the one-time setup locally:
+enabled on your Anthropic account). Run the one-time setup in the deployed
+container — Coolify → the app → **Terminal** — where `ANTHROPIC_API_KEY` is
+already set:
 
 ```bash
-GITHUB_PAT=ghp_... ANTHROPIC_API_KEY=sk-ant-... npm run setup:agent
+npm run setup:agent
 ```
 
-It prints `AGENT_ID`, `ENVIRONMENT_ID`, `VAULT_ID` — set those as runtime env vars
+(Or locally: `ANTHROPIC_API_KEY=sk-ant-... npm run setup:agent`. Prefix
+`GITHUB_PAT=...` only if you want the global-token fallback and a `VAULT_ID`.)
+
+It prints `AGENT_ID` and `ENVIRONMENT_ID` (plus `VAULT_ID` with a PAT) — set those as runtime env vars
 on the app in Coolify.
 
 **GitHub connection — pick one:**
