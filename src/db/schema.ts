@@ -84,7 +84,7 @@ export const meetings = pgTable("Meeting", {
   // developer). Null for legacy or anonymously created meetings.
   ownerId: text("ownerId").references(() => users.id, { onDelete: "set null" }),
   status: text("status").notNull().default("active"), // active | ended
-  // Number of code chunks embedded for this meeting's repo (0 = not indexed).
+  // LEGACY — see CodeChunk below; no longer used.
   codebaseChunks: integer("codebaseChunks").notNull().default(0),
   // Deepgram transcription language: "multi" (auto DE/EN/…) or a code like "de".
   language: text("language").notNull().default("multi"),
@@ -94,8 +94,9 @@ export const meetings = pgTable("Meeting", {
   createdAt: createdAt(),
 });
 
-// An embedded chunk of the connected codebase, for similarity retrieval when
-// building coding-agent specs. voyage-code-3 → 1024-dim vectors.
+// LEGACY — no longer written or read (agents read the checked-out repo
+// themselves). Kept so existing data is not dropped; remove in a later
+// migration. Was: embedded chunks of the connected codebase (voyage-code-3).
 export const codeChunks = pgTable(
   "CodeChunk",
   {
@@ -204,6 +205,8 @@ export const featureRequests = pgTable(
   (t) => [index("FeatureRequest_meetingId_idx").on(t.meetingId)]
 );
 
+// LEGACY — the rrweb "shared surface" was removed (screen sharing replaced
+// it). Kept so existing recordings are not dropped; remove in a later migration.
 export const domRecordings = pgTable(
   "DomRecording",
   {

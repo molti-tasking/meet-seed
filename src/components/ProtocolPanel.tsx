@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { useResourceSync } from "@/hooks/useMeetingSync";
 
 type Protocol = { markdown: string; createdAt: string };
+type Spec = { id: string; kind: string; branch: string | null; prUrl: string | null };
 
 // The meeting minutes: who took part, what was decided, and links to the
 // branches that came out of it. Everyone can read it; the owner generates it.
@@ -20,11 +21,21 @@ export function ProtocolPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [specs, setSpecs] = useState<Spec[]>([]);
 
   const refetch = useCallback(() => {
     fetch(`/api/meetings/${meetingId}/protocol`)
       .then((r) => r.json())
       .then((d) => setProtocol(d.protocol ?? null))
+      .catch(() => {});
+    // Specifications written in this meeting whose pull request is open.
+    fetch(`/api/meetings/${meetingId}/code-change`)
+      .then((r) => r.json())
+      .then((d) =>
+        setSpecs(
+          ((d.requests ?? []) as Spec[]).filter((r) => r.kind === "spec" && r.prUrl)
+        )
+      )
       .catch(() => {});
   }, [meetingId]);
   const notifyChange = useResourceSync("protocol", refetch);
@@ -86,6 +97,27 @@ export function ProtocolPanel({
         </div>
       </div>
       {error && <p className="mb-3 text-xs text-destructive">{error}</p>}
+      {specs.length > 0 && (
+        <div className="mb-3 rounded-lg border bg-card p-3">
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+            Specifications from this meeting
+          </h3>
+          <ul className="space-y-1">
+            {specs.map((sp) => (
+              <li key={sp.id}>
+                <a
+                  href={sp.prUrl!}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all text-xs text-primary hover:underline"
+                >
+                  {sp.branch ?? sp.prUrl}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {protocol ? (
         <pre className="whitespace-pre-wrap break-words font-sans text-xs leading-relaxed text-card-foreground">
           {protocol.markdown}

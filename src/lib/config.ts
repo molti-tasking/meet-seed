@@ -12,7 +12,6 @@ export function integrationStatus(): Record<string, boolean> {
     livekit: !!(env.LIVEKIT_API_KEY && env.LIVEKIT_API_SECRET && env.NEXT_PUBLIC_LIVEKIT_URL),
     deepgram: !!env.DEEPGRAM_API_KEY,
     anthropic: !!env.ANTHROPIC_API_KEY,
-    voyage: !!env.VOYAGE_API_KEY,
     githubApp: !!(env.GITHUB_APP_ID && env.GITHUB_APP_SLUG && env.GITHUB_APP_PRIVATE_KEY),
     codingAgent: !!(
       env.AGENT_ID &&

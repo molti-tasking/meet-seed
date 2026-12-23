@@ -25,11 +25,11 @@ concrete technical action items.
 | ✅ MVP | Live transcription, per-speaker (Deepgram), shared across participants |
 | ✅ MVP | Context inputs: notes, reference links, connect a GitHub repo |
 | ✅ MVP | AI-generated technical action items from transcript + context (Claude) |
-| ✅ MVP | DOM interaction capture on an in-app shared surface (rrweb) |
 | ✅ MVP | Kick off a coding agent that implements the action items and opens a PR (Anthropic Managed Agents), with one-click merge |
 | ✅ | Spec-first agents: **Write spec** turns action items into an OpenSpec change on a `spec/…` branch (draft PR, no code); **Implement this spec** starts a separate session that only sees that branch |
 | ✅ | Meeting protocol: participants, decisions, open questions, action items and links to the branches / PRs |
 | ✅ | Server-side owner: a meeting created while signed in is controlled by that user (start agents, merge, write protocol) |
+| ✅ | Phone layout for the meeting room, an **Invite** button (copy link / share sheet), and a read-only guest view |
 | 🔜 Next | Email-inbox context ingestion; GitHub OAuth app for per-room repo connection |
 | 🔜 Next | Cross-origin external-site DOM capture (needs injected script / extension) |
 | 🔜 Next | Server-side LiveKit Agents transcription for recording-grade accuracy |
@@ -42,13 +42,12 @@ Browser (per participant)
   ├─ mic audio ──► Deepgram WS (direct, short-lived key) ──► transcript text
   │                         ├─► published over the LiveKit data channel (speaker = identity)
   │                         └─► POST /api/meetings/[id]/transcript (persisted)
-  ├─ rrweb recorder on the in-app shared surface ──► POST .../dom-events
   └─ context inputs + "Generate action items"
 
 Next.js API routes (Node)
   ├─ /api/token            LiveKit JWT (livekit-server-sdk)
   ├─ /api/deepgram/token   short-lived Deepgram grant token
-  ├─ /api/meetings...      CRUD + transcript / context / dom-events (Drizzle + Postgres)
+  ├─ /api/meetings...      CRUD + transcript / context (Drizzle + Postgres)
   ├─ /api/github/inspect   repo tree + key files (Octokit)
   └─ .../action-items      Claude over the assembled context (@anthropic-ai/sdk)
 ```
@@ -63,7 +62,7 @@ worker with the Deepgram plugin — is noted as future work.
 ## Tech stack
 
 Next.js 16 (App Router) · TypeScript · Tailwind · LiveKit · Deepgram · Anthropic
-Claude (`ANTHROPIC_MODEL`, default `claude-opus-5-6`) · Octokit · rrweb · Drizzle ORM + PostgreSQL.
+Claude (`ANTHROPIC_MODEL`, default `claude-opus-5-6`) · Octokit · Drizzle ORM + PostgreSQL.
 
 ## Coding agent (meeting → merge request)
 
@@ -149,8 +148,7 @@ tokens) so the cost estimate is right.
    video grid populate.
 3. Speak — the transcript streams into both tabs, labeled per speaker.
 4. Add notes / links / a GitHub repo in the **Context** tab.
-5. Browse a URL in the **Shared surface** tab and hit **Record** to capture DOM
-   interactions.
+5. Share your screen and hit **Capture to context** for anything worth keeping.
 6. Click **Generate** in the action-items panel to get technical next steps from
    Claude, grounded in the transcript and attached context.
 
@@ -158,8 +156,5 @@ Inspect persisted data with `npm run db:studio` (Drizzle Studio).
 
 ## Notes & limitations
 
-- rrweb records **same-origin** DOM only. External sites loaded in the shared
-  surface iframe are displayed but their internal DOM isn't captured — that
-  needs an injected recorder or a browser extension (future work).
 - This MVP has no authentication or multi-tenancy; meetings are reachable by
   anyone with the room URL. Add auth before any real-world use.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, ExternalLink, GitBranch, Loader2, X } from "lucide-react";
+import { CheckCircle2, ExternalLink, GitBranch, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,15 +16,16 @@ export function ContextSidebar({
   initialContext,
   initialRepoUrl,
   githubInstallationId,
-  codebaseChunks,
   initialGlossary,
+  canManage,
 }: {
   meetingId: string;
   initialContext: ContextItem[];
   initialRepoUrl: string | null;
   githubInstallationId: string | null;
-  codebaseChunks: number;
   initialGlossary: string[];
+  // Guests can add notes and links but not change the repo or the glossary.
+  canManage: boolean;
 }) {
   const [items, setItems] = useState<ContextItem[]>(initialContext);
   const [note, setNote] = useState("");
@@ -44,7 +45,6 @@ export function ContextSidebar({
   // True when the installation in effect was borrowed from another meeting
   // (the fallback in the repos route), not connected for THIS meeting.
   const [inherited, setInherited] = useState(false);
-  const [chunks, setChunks] = useState(codebaseChunks);
   const [glossary, setGlossary] = useState<string[]>(initialGlossary);
   const [term, setTerm] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -81,7 +81,6 @@ export function ContextSidebar({
           );
         }
         setRepoUrl(m.githubRepoUrl ?? "");
-        if (typeof m.codebaseChunks === "number") setChunks(m.codebaseChunks);
         // Only adopt a non-null installation so we don't clobber one that
         // loadRepos discovered as inherited from an earlier meeting.
         if (m.githubInstallationId) setInstallationId(m.githubInstallationId);
@@ -129,13 +128,13 @@ export function ContextSidebar({
     refetchContext();
   }, [loadRepos, refetchContext]);
 
-  // Suggested glossary terms, derived from the indexed repo + context.
+  // Suggested glossary terms, derived from the repo + context.
   useEffect(() => {
     fetch(`/api/meetings/${meetingId}/glossary/suggest`)
       .then((r) => r.json())
       .then((d) => setSuggestions(Array.isArray(d.terms) ? d.terms : []))
       .catch(() => {});
-  }, [meetingId, chunks, items.length]);
+  }, [meetingId, items.length]);
 
   // The "Connect GitHub App" popup signals success via postMessage; reload to
   // pick up the freshly bound installation and its repos.
@@ -179,7 +178,6 @@ export function ContextSidebar({
       });
       if (!res.ok) throw new Error("Could not set the repository");
       setRepoUrl(url);
-      setChunks(0); // a new repo needs re-indexing
       notifyChange();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not set the repository");
@@ -204,29 +202,10 @@ export function ContextSidebar({
       setRepos([]);
       setInstallationId(null);
       setInherited(false);
-      setChunks(0);
       notifyChange();
       loadRepos(); // re-probe (an account-wide install may resurface as inherited)
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not disconnect");
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function indexCodebase() {
-    setBusy("index");
-    setError(null);
-    try {
-      const res = await fetch(`/api/meetings/${meetingId}/index-codebase`, {
-        method: "POST",
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Indexing failed");
-      setChunks(data.chunks);
-      notifyChange();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Indexing failed");
     } finally {
       setBusy(null);
     }
@@ -284,6 +263,8 @@ export function ContextSidebar({
     <div className="flex h-full flex-col overflow-y-auto p-4">
       {error && <p className="mb-3 text-xs text-destructive">{error}</p>}
 
+      {canManage && (
+        <>
       {/* --- Repository (primary) --- */}
       <div className="mb-5 rounded-lg border bg-card p-3">
         <div className="mb-2 flex items-center justify-between">
@@ -418,32 +399,6 @@ export function ContextSidebar({
           </a>
         )}
 
-        {repoUrl && (
-          <div className="mt-3 border-t border-border pt-3">
-            <label className="mb-1 block text-xs text-muted-foreground">
-              Codebase index (precise agent specs)
-            </label>
-            <div className="flex items-center gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={indexCodebase}
-                disabled={busy === "index"}
-                className="gap-1.5"
-              >
-                {busy === "index" && <Loader2 className="size-3.5 animate-spin" />}
-                {busy === "index"
-                  ? "Indexing…"
-                  : chunks > 0
-                    ? "Re-index"
-                    : "Index codebase"}
-              </Button>
-              {chunks > 0 && (
-                <span className="text-[11px] text-muted-foreground">{chunks} chunks</span>
-              )}
-            </div>
-          </div>
-        )}
       </div>
 
       {/* --- Domain terms (glossary) --- */}
@@ -513,6 +468,8 @@ export function ContextSidebar({
           </div>
         )}
       </div>
+        </>
+      )}
 
       {/* --- Notes & links --- */}
       <label className="mb-1 block text-xs text-muted-foreground">Note</label>
