@@ -154,11 +154,20 @@ export function ContextSidebar({
     const h = 720;
     const left = window.screenX + (window.outerWidth - w) / 2;
     const top = window.screenY + (window.outerHeight - h) / 2;
-    window.open(
+    const popup = window.open(
       `/api/github/app/connect?meetingId=${meetingId}`,
       "github-connect",
       `popup,width=${w},height=${h},left=${left},top=${top}`
     );
+    // GitHub doesn't always send the user back (an already-installed App just
+    // shows its settings page). So also re-check once the window is closed.
+    if (!popup) return;
+    const timer = window.setInterval(() => {
+      if (!popup.closed) return;
+      window.clearInterval(timer);
+      setReposLoaded(false);
+      loadRepos();
+    }, 1000);
   }
 
   // Set which repo this meeting works with.

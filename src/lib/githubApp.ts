@@ -85,6 +85,28 @@ export function getInstallUrl(meetingId: string): string {
   )}`;
 }
 
+// Ids of every account/org this App is installed on (authenticated as the App
+// itself). Used to adopt an existing installation without a round trip through
+// GitHub: when the App is already installed, GitHub shows its settings page and
+// only redirects back if the Setup URL has "Redirect on update" and the user
+// presses Save — so the callback can't be relied on.
+export async function listAppInstallationIds(): Promise<string[]> {
+  const privateKey = getPrivateKey();
+  if (!APP_ID || !privateKey) return [];
+  const auth = createAppAuth({ appId: APP_ID, privateKey });
+  const { token } = await auth({ type: "app" });
+  const res = await fetch("https://api.github.com/app/installations?per_page=100", {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28",
+    },
+  });
+  if (!res.ok) throw new Error(`GitHub returned ${res.status} listing installations`);
+  const data = (await res.json()) as { id: number }[];
+  return data.map((i) => String(i.id));
+}
+
 // Mint a short-lived installation access token, optionally scoped to one repo.
 export async function mintInstallationToken(
   installationId: string,
