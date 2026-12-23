@@ -1,43 +1,18 @@
 import { NextResponse } from "next/server";
-import { asc, desc, eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { loadMeeting } from "@/lib/meeting";
 
-// Fetch a meeting and all its captured context. `id` may be either the
-// meeting's cuid or its roomName, so the meeting page can resolve from the URL.
+// Everything the meeting room shows. `id` may be the meeting's id or room name.
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
-  const [meeting] = await db
-    .select()
-    .from(schema.meetings)
-    .where(or(eq(schema.meetings.id, id), eq(schema.meetings.roomName, id)))
-    .limit(1);
-
-  if (!meeting) {
+  const loaded = await loadMeeting((await params).id);
+  if (!loaded) {
     return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
   }
-
-  const [transcript, context, actionItems] = await Promise.all([
-    db
-      .select()
-      .from(schema.transcriptSegments)
-      .where(eq(schema.transcriptSegments.meetingId, meeting.id))
-      .orderBy(asc(schema.transcriptSegments.startTs)),
-    db
-      .select()
-      .from(schema.contextItems)
-      .where(eq(schema.contextItems.meetingId, meeting.id))
-      .orderBy(asc(schema.contextItems.createdAt)),
-    db
-      .select()
-      .from(schema.actionItems)
-      .where(eq(schema.actionItems.meetingId, meeting.id))
-      .orderBy(desc(schema.actionItems.createdAt)),
-  ]);
-
-  return NextResponse.json({ meeting: { ...meeting, transcript, context, actionItems } });
+  return NextResponse.json({ meeting: loaded.meeting });
 }
 
 export async function PATCH(

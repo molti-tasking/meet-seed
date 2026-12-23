@@ -1,19 +1,12 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Check, Loader2, Pencil, Sparkles, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useResourceSync } from "@/hooks/useMeetingSync";
-
-type ActionItem = {
-  id: string;
-  title: string;
-  description: string;
-  fileRefs: string; // JSON-encoded string[]
-  priority: string;
-};
+import { SectionHeader } from "@/components/SectionHeader";
+import type { ActionItem, Meeting } from "@/lib/meeting";
 
 const priorityColor: Record<string, string> = {
   high: "bg-destructive/15 text-destructive",
@@ -23,34 +16,23 @@ const priorityColor: Record<string, string> = {
 
 type Draft = { title: string; description: string; priority: string };
 
-export function ActionItemsPanel({
-  meetingId,
-  initialItems,
+export function ActionItems({
+  meeting,
+  changed,
   canEdit,
 }: {
-  meetingId: string;
-  initialItems: ActionItem[];
+  meeting: Meeting;
+  changed: () => void;
   // Guests read the list; generating, editing and deleting is for the team.
   canEdit: boolean;
 }) {
-  const [items, setItems] = useState<ActionItem[]>(initialItems);
+  const meetingId = meeting.id;
+  const items = meeting.actionItems;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({ title: "", description: "", priority: "medium" });
   const [pending, setPending] = useState<string | null>(null);
-
-  // Keep every participant's list in sync: re-read from the DB on a signal or
-  // the safety-net poll, and signal others after a local change.
-  const refetchItems = useCallback(() => {
-    fetch(`/api/meetings/${meetingId}`)
-      .then((r) => r.json())
-      .then((d) => {
-        if (d.meeting?.actionItems) setItems(d.meeting.actionItems);
-      })
-      .catch(() => {});
-  }, [meetingId]);
-  const notifyChange = useResourceSync("action-items", refetchItems);
 
   async function generate() {
     setBusy(true);
@@ -59,8 +41,7 @@ export function ActionItemsPanel({
       const res = await fetch(`/api/meetings/${meetingId}/action-items`, { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to generate");
-      setItems((prev) => [...data.actionItems, ...prev]);
-      notifyChange();
+      changed();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to generate");
     } finally {
@@ -84,9 +65,8 @@ export function ActionItemsPanel({
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error ?? "Failed to save");
-      setItems((prev) => prev.map((i) => (i.id === itemId ? data.item : i)));
       setEditingId(null);
-      notifyChange();
+      changed();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to save");
     } finally {
@@ -102,8 +82,7 @@ export function ActionItemsPanel({
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to delete");
-      setItems((prev) => prev.filter((i) => i.id !== itemId));
-      notifyChange();
+      changed();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to delete");
     } finally {
@@ -112,25 +91,17 @@ export function ActionItemsPanel({
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Action items
-        </h2>
+    <section>
+      <SectionHeader title="Action items" hint="The next steps, drawn from what was said.">
         {canEdit && (
           <Button size="sm" onClick={generate} disabled={busy} className="gap-1.5">
             {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Sparkles className="size-3.5" />}
             {busy ? "Generating…" : "Generate"}
           </Button>
         )}
-      </div>
-      {error && <p className="px-4 py-2 text-xs text-destructive">{error}</p>}
-      <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        {items.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            Generate technical action items from the transcript and context.
-          </p>
-        )}
+      </SectionHeader>
+      {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
+      <div className="space-y-3">
         {items.map((item) => {
           if (editingId === item.id) {
             return (
@@ -184,12 +155,7 @@ export function ActionItemsPanel({
             );
           }
 
-          let refs: string[] = [];
-          try {
-            refs = JSON.parse(item.fileRefs);
-          } catch {
-            /* ignore */
-          }
+          const refs = item.fileRefs;
           return (
             <div key={item.id} className="group rounded-lg border bg-card p-3">
               <div className="mb-1 flex items-center gap-2">
@@ -201,7 +167,7 @@ export function ActionItemsPanel({
                   {item.priority}
                 </span>
                 <h3 className="flex-1 text-sm font-medium text-foreground">{item.title}</h3>
-{canEdit && (
+                {canEdit && (
                   <>
                   <button
                     onClick={() => startEdit(item)}
@@ -239,6 +205,6 @@ export function ActionItemsPanel({
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }

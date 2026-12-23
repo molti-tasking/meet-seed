@@ -2,7 +2,7 @@
 
 ## Context
 
-Each browser transcribes its own microphone: `useDeepgramTranscription` opens a Deepgram socket with a short-lived token from `POST /api/deepgram/token` and posts final lines to `POST /api/meetings/[id]/transcript`. The hook already takes `enabled`, which `TranscriptPanel` passes as `true`. Shared state is re-read from the server when a `useResourceSync` signal arrives.
+Each browser transcribes its own microphone: `useDeepgramTranscription` opens a Deepgram socket with a short-lived token from `POST /api/deepgram/token` and posts final lines to `POST /api/meetings/[id]/transcript`. The hook already takes `enabled`, which `useConversation` passes as `true`. Shared state is re-read from the server when a `useResourceSync` signal arrives.
 
 ## Goals / Non-Goals
 
@@ -12,7 +12,7 @@ Each browser transcribes its own microphone: `useDeepgramTranscription` opens a 
 ## Decisions
 
 - **State on the meeting row** (`transcriptionPaused`, default false), changed through `PATCH /api/meetings/[id]` behind `ownerGuard`. Alternative: a data-channel message only — rejected, a late joiner would miss it and a guest could forge it.
-- **Clients follow the row**: `TranscriptPanel` reads the flag (initial props + `useResourceSync("transcription")`) and passes it as `enabled`, which already closes the Deepgram socket.
+- **Clients follow the row**: `useConversation` reads the flag from the shared meeting state (`useMeeting`) and passes it as `enabled`, which already closes the Deepgram socket.
 - **Server enforcement in two places**: the transcript POST returns 409 while paused, and the token route refuses to mint a token for a paused meeting (it needs the meeting id as input, which it does not take today).
 - **Pause markers** are stored as transcript rows of a distinct kind with empty text, so ordering and the protocol stay simple.
 

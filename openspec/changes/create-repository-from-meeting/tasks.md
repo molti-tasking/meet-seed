@@ -9,7 +9,7 @@
 
 ## 2. Interface
 
-- [ ] 2.1 "New repository" form in `ContextSidebar` with name, visibility and confirmation
+- [ ] 2.1 "New repository" form in `RepositoryPicker` with name, visibility and confirmation
 - [ ] 2.2 Explain why creation is unavailable when it is
 
 ## 3. Agents

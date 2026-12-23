@@ -13,7 +13,7 @@
 
 ## 3. Interface
 
-- [ ] 3.1 Pass the flag to `useDeepgramTranscription({ enabled })` in `TranscriptPanel` and re-read it on a `transcription` sync signal
+- [ ] 3.1 Pass the flag to `useDeepgramTranscription({ enabled })` in `useConversation`; the shared meeting state (`useMeeting`) already carries changes to everyone
 - [ ] 3.2 Add the owner's pause / resume control and a state indicator visible to everyone
 - [ ] 3.3 Render pause markers in the transcript
 

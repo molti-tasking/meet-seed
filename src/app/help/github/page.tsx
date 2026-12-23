@@ -28,7 +28,7 @@ export default function GithubHelpPage() {
         <Section title="In a meeting">
           <ol className="list-decimal space-y-2 pl-5 text-sm text-card-foreground">
             <li>
-              Open the <strong>Context</strong> tab in the meeting room.
+              Open the <strong>Setup</strong> tab in the meeting room.
             </li>
             <li>
               Paste the repository (e.g. <Code>owner/repo</Code>) in the{" "}

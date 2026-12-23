@@ -1,38 +1,22 @@
-# Meeting Intelligence for Software Consulting
+# Meet
 
-An online meeting tool for software consulting that **captures itself** — so key
-users and project managers can verbalize ideas without losing the details to
-incomplete notes. It reduces cognitive load by recording the full meeting
-context automatically: live transcription, shared-surface interactions, attached
-reference material, and a connected codebase — then turns all of it into
-concrete technical action items.
+Video meetings for software teams and their clients. What is said is transcribed
+and sorted by topic while people talk, turned into action items and an OpenSpec
+specification on a branch of the project's repository, and summed up in a
+protocol.
 
-> ### The original idea
-> Key users and project managers sit together in an online meeting and discuss
-> problems and questions about software. They verbalize their ideas and want to
-> find solutions. Traditionally they take notes and execute them afterwards, but
-> many details are missing because the notes and the meeting context are lost.
-> This project improves that through live transcription, session-recorded shared
-> websites (DOM interactions), upfront/meanwhile context (notes, links, a
-> connected GitHub repo), and contextual technical action items for the next
-> steps.
+## The meeting room
 
-## Features
+The call, and beside it (below it on a phone) one panel with three tabs:
 
-| Status | Feature |
-|--------|---------|
-| ✅ MVP | Create / join a meeting room (LiveKit video + audio) |
-| ✅ MVP | Live transcription, per-speaker (Deepgram), shared across participants |
-| ✅ MVP | Context inputs: notes, reference links, connect a GitHub repo |
-| ✅ MVP | AI-generated technical action items from transcript + context (Claude) |
-| ✅ MVP | Kick off a coding agent that implements the action items and opens a PR (Anthropic Managed Agents), with one-click merge |
-| ✅ | Spec-first agents: **Write spec** turns action items into an OpenSpec change on a `spec/…` branch (draft PR, no code); **Implement this spec** starts a separate session that only sees that branch |
-| ✅ | Meeting protocol: participants, decisions, open questions, action items and links to the branches / PRs |
-| ✅ | Server-side owner: a meeting created while signed in is controlled by that user (start agents, merge, write protocol) |
-| ✅ | Phone layout for the meeting room, an **Invite** button (copy link / share sheet), and a read-only guest view |
-| 🔜 Next | Email-inbox context ingestion; GitHub OAuth app for per-room repo connection |
-| 🔜 Next | Cross-origin external-site DOM capture (needs injected script / extension) |
-| 🔜 Next | Server-side LiveKit Agents transcription for recording-grade accuracy |
+| Tab | What it is |
+|---|---|
+| **Conversation** | *Topics*: the current topic, where it stands, and the earlier ones, kept up to date while people talk. *Transcript*: every line, under its topic. |
+| **Results** | Action items, then the specification written from them, then the protocol. "Copy whole meeting" puts all of it on the clipboard as Markdown. |
+| **Setup** | Repository, notes and links, spoken language and names, and who is a developer or a guest. |
+
+The person who started the meeting controls what costs money or writes to a
+repository. Guests join by link without an account and read along.
 
 ## Architecture
 
@@ -42,14 +26,17 @@ Browser (per participant)
   ├─ mic audio ──► Deepgram WS (direct, short-lived key) ──► transcript text
   │                         ├─► published over the LiveKit data channel (speaker = identity)
   │                         └─► POST /api/meetings/[id]/transcript (persisted)
-  └─ context inputs + "Generate action items"
+  └─ owner only: new lines ──► POST .../topics every few lines
 
 Next.js API routes (Node)
   ├─ /api/token            LiveKit JWT (livekit-server-sdk)
   ├─ /api/deepgram/token   short-lived Deepgram grant token
   ├─ /api/meetings...      CRUD + transcript / context (Drizzle + Postgres)
-  ├─ /api/github/inspect   repo tree + key files (Octokit)
-  └─ .../action-items      Claude over the assembled context (@anthropic-ai/sdk)
+  ├─ .../topics            sorts new lines into topics (small, fast model)
+  └─ .../action-items, .../protocol   Claude over transcript + context
+
+One copy of the meeting: loadMeeting() (src/lib/meeting.ts) feeds the first render
+and every re-read; useMeeting() holds it in the browser and re-reads on a sync signal.
 ```
 
 **Why transcription is client-side, per participant:** each browser streams its
@@ -66,11 +53,11 @@ Claude (`ANTHROPIC_MODEL`, default `claude-opus-5-6`) · Octokit · Drizzle ORM 
 
 ## Coding agent (meeting → merge request)
 
-From a meeting with action items and a connected GitHub repo, **Create merge
-request** kicks off an **Anthropic Managed Agents** session: it clones the repo
-into Anthropic's sandbox, implements the action items on a new branch, and opens
-a pull request. The panel polls until the PR is ready, then offers a one-click
-**Merge** (done server-side via the GitHub API — the agent never merges).
+Agent work goes through a specification: **Results → Specification → Write**
+starts an **Anthropic Managed Agents** session that writes the action items up as
+an OpenSpec change on a new branch and opens a draft pull request. **Implement
+this spec** starts a second session on that branch. **Merge** is done server-side
+through the GitHub API; the agent never merges.
 
 One-time setup creates the persistent agent + environment:
 
@@ -81,7 +68,7 @@ npm run setup:agent   # prints AGENT_ID / ENVIRONMENT_ID / VAULT_ID
 **Connecting GitHub per meeting (recommended):** register a **GitHub App**
 (Contents + Pull requests: write, Metadata: read) with its Setup URL pointed at
 `/api/github/app/callback`, and set `GITHUB_APP_ID` / `GITHUB_APP_SLUG` /
-`GITHUB_APP_PRIVATE_KEY`. Each room then has a **Connect GitHub App** button; on
+`GITHUB_APP_PRIVATE_KEY`. Each room then has a **Connect GitHub** button; on
 install we store the installation and mint a **short-lived, repo-scoped
 installation token per run** (held in an ephemeral per-run vault that's archived
 when the run finishes). No long-lived PAT is stored.
@@ -121,7 +108,8 @@ After upgrading, re-run `npm run setup:agent` once (the agent's system prompt
 changed) and apply the new migration with `npm run db:migrate`.
 
 Models: set `ANTHROPIC_MODEL` (default `claude-opus-5-6`) and optionally
-`ANTHROPIC_AGENT_MODEL`. For models missing from the price table in
+`ANTHROPIC_AGENT_MODEL` and `ANTHROPIC_LIVE_MODEL` (topics, default
+`claude-haiku-5-5`). For models missing from the price table in
 `src/lib/usage.ts`, set `ANTHROPIC_PRICE_IN` / `ANTHROPIC_PRICE_OUT` (USD per 1M
 tokens) so the cost estimate is right.
 
@@ -161,10 +149,9 @@ tokens) so the cost estimate is right.
 2. Open the room in two browser tabs and join with different names to see the
    video grid populate.
 3. Speak — the transcript streams into both tabs, labeled per speaker.
-4. Add notes / links / a GitHub repo in the **Context** tab.
+4. Connect a repository and add notes or links in the **Setup** tab.
 5. Share your screen and hit **Capture to context** for anything worth keeping.
-6. Click **Generate** in the action-items panel to get technical next steps from
-   Claude, grounded in the transcript and attached context.
+6. In **Results**, generate action items, write the specification and the protocol.
 
 Inspect persisted data with `npm run db:studio` (Drizzle Studio).
 
