@@ -32,8 +32,8 @@ export function AuthControl() {
   }
 
   return (
-    <div className="flex items-center gap-2 text-sm">
-      <span className="text-muted-foreground">{user.email ?? user.name}</span>
+    <div className="flex min-w-0 items-center gap-2 text-sm">
+      <span className="min-w-0 truncate text-muted-foreground">{user.email ?? user.name}</span>
       <Button size="sm" variant="ghost" onClick={() => signOut({ redirectTo: "/" })}>
         Sign out
       </Button>

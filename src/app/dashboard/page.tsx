@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { SignInFirst } from "@/components/SignInFirst";
+import { getUser } from "@/lib/access";
 import { db, schema } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -11,8 +13,14 @@ function fmt(n: number): string {
 }
 
 export default async function DashboardPage() {
+  const user = await getUser();
+  if (!user) return <SignInFirst next="/dashboard" />;
+
+  const cost = sql`coalesce(sum(${schema.usageEvents.costUsd}),0)`;
   const rows = await db
     .select({
+      projectId: schema.projects.id,
+      project: schema.projects.name,
       meetingId: schema.usageEvents.meetingId,
       title: schema.meetings.title,
       roomName: schema.meetings.roomName,
@@ -23,8 +31,27 @@ export default async function DashboardPage() {
     })
     .from(schema.usageEvents)
     .innerJoin(schema.meetings, eq(schema.usageEvents.meetingId, schema.meetings.id))
-    .groupBy(schema.usageEvents.meetingId, schema.meetings.title, schema.meetings.roomName)
-    .orderBy(desc(sql`coalesce(sum(${schema.usageEvents.costUsd}),0)`));
+    .innerJoin(schema.projects, eq(schema.meetings.projectId, schema.projects.id))
+    .innerJoin(
+      schema.projectMembers,
+      and(
+        eq(schema.projectMembers.projectId, schema.projects.id),
+        eq(schema.projectMembers.userId, user.id),
+        // Clients see everything but the cost.
+        inArray(schema.projectMembers.role, ["owner", "developer"])
+      )
+    )
+    .groupBy(
+      schema.projects.id,
+      schema.projects.name,
+      schema.usageEvents.meetingId,
+      schema.meetings.title,
+      schema.meetings.roomName
+    )
+    .orderBy(asc(schema.projects.name), sql`${cost} desc`);
+  const projects = [...new Set(rows.map((r) => r.projectId))].map((id) =>
+    rows.filter((r) => r.projectId === id)
+  );
 
   const totals = rows.reduce(
     (a, r) => ({
@@ -42,9 +69,8 @@ export default async function DashboardPage() {
       </Link>
       <h1 className="font-heading mt-3 text-3xl font-bold tracking-tight">AI usage</h1>
       <p className="mt-2 text-muted-foreground">
-        Claude token consumption and estimated cost across all meetings (action items,
-        screen vision, and coding agents). Deepgram and LiveKit bill by minutes and are
-        not included here.
+        Claude tokens and estimated cost of the projects you develop. Deepgram and
+        LiveKit bill by minutes and are not included.
       </p>
 
       <div className="mt-8 grid grid-cols-3 gap-4">
@@ -53,15 +79,23 @@ export default async function DashboardPage() {
         <Stat label="Output tokens" value={fmt(totals.output)} />
       </div>
 
-      <Card className="mt-8">
-        <CardHeader>
-          <CardTitle className="font-heading text-base">Per meeting</CardTitle>
-          <CardDescription>Ranked by estimated cost.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {rows.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No usage recorded yet.</p>
-          ) : (
+      {projects.length === 0 && (
+        <p className="mt-8 text-sm text-muted-foreground">No usage recorded yet.</p>
+      )}
+      {projects.map((meetings) => (
+        <Card key={meetings[0].projectId} className="mt-8">
+          <CardHeader>
+            <CardTitle className="font-heading text-base">
+              <Link href={`/projects/${meetings[0].projectId}`} className="hover:underline">
+                {meetings[0].project}
+              </Link>
+            </CardTitle>
+            <CardDescription>
+              ${meetings.reduce((sum, r) => sum + Number(r.costUsd), 0).toFixed(2)} in{" "}
+              {meetings.length === 1 ? "1 meeting" : `${meetings.length} meetings`}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -74,7 +108,7 @@ export default async function DashboardPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {meetings.map((r) => (
                     <tr key={r.meetingId} className="border-b last:border-0">
                       <td className="py-2 pr-4">
                         <Link
@@ -95,9 +129,9 @@ export default async function DashboardPage() {
                 </tbody>
               </table>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      ))}
     </main>
   );
 }

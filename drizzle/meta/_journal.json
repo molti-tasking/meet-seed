@@ -92,6 +92,13 @@
       "when": 1798033967419,
       "tag": "0012_previous_warhawk",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798122921090,
+      "tag": "0013_new_victor_mancha",
+      "breakpoints": true
     }
   ]
 }

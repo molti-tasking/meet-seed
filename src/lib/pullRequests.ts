@@ -2,24 +2,27 @@ import { Octokit } from "@octokit/rest";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { parseRepoUrl } from "@/lib/github";
-import { isGithubAppConfigured, mintInstallationToken } from "@/lib/githubApp";
+import { mintInstallationToken } from "@/lib/githubApp";
+import { repositoryAccess } from "@/lib/repository";
 
 type Run = typeof schema.codeChangeRequests.$inferSelect;
 
-// GitHub access to the repository of a run, with the meeting's App installation
+// GitHub access to the repository of a run, with the project's App installation
 // or else the global token. Throws with a readable reason when there is none.
 async function pullRequestOf(run: Run) {
   const parsed = parseRepoUrl(run.repoUrl);
   if (!parsed || !run.prNumber) throw new Error("This run has no pull request");
   const [meeting] = await db
-    .select({ installationId: schema.meetings.githubInstallationId })
+    .select()
     .from(schema.meetings)
     .where(eq(schema.meetings.id, run.meetingId))
     .limit(1);
-  const token =
-    meeting?.installationId && isGithubAppConfigured()
-      ? await mintInstallationToken(meeting.installationId, parsed.repo)
-      : process.env.GITHUB_PAT || process.env.GITHUB_TOKEN;
+  if (!meeting) throw new Error("Meeting not found");
+  const access = await repositoryAccess(meeting, run.repoUrl);
+  if ("error" in access) throw new Error(access.error);
+  const token = access.installationId
+    ? await mintInstallationToken(access.installationId, parsed.repo)
+    : process.env.GITHUB_PAT || process.env.GITHUB_TOKEN;
   if (!token) throw new Error("No access to GitHub is configured");
   return {
     octokit: new Octokit({ auth: token }),

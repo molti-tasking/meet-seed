@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { meetingAccess } from "@/lib/access";
 import { db, schema } from "@/lib/db";
 import { describeScreen } from "@/lib/ai";
 import { log } from "@/lib/logger";
@@ -8,7 +9,9 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
+  const access = await meetingAccess((await params).id, "guest");
+  if (access.denied) return access.denied;
+  const { id } = access.meeting;
 
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json(

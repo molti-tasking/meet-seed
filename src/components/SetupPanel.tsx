@@ -1,14 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import type { Participant } from "livekit-client";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { RepositoryPicker } from "@/components/RepositoryPicker";
 import { SectionHeader } from "@/components/SectionHeader";
 import type { MeetingState } from "@/hooks/useMeeting";
-import type { AssignableRole } from "@/hooks/useMeetingRoles";
 
 const LANGUAGES = [
   { value: "multi", label: "Automatic (German, English, …)" },
@@ -23,18 +20,12 @@ const LANGUAGES = [
 export function SetupPanel({
   state,
   canManage,
-  people,
+  canAdd,
 }: {
   state: MeetingState;
   // Guests can add notes and links but not change the rest.
   canManage: boolean;
-  // Only for the owner.
-  people: {
-    participants: Participant[];
-    localIdentity: string;
-    roleMap: Record<string, AssignableRole>;
-    setRole: (identity: string, role: AssignableRole) => void;
-  } | null;
+  canAdd: boolean;
 }) {
   const { meeting, update } = state;
   const [error, setError] = useState<string | null>(null);
@@ -46,23 +37,22 @@ export function SetupPanel({
   return (
     <div className="h-full space-y-8 overflow-y-auto p-4">
       {error && <p className="text-xs text-destructive">{error}</p>}
-      {canManage && (
+      {canManage && meeting.project && (
         <section>
           <SectionHeader title="Repository" hint="Where specifications and code go.">
             <a
-              href="/help/github"
+              href={`/projects/${meeting.project.id}`}
               target="_blank"
-              rel="noopener noreferrer"
               className="text-xs text-primary hover:underline"
             >
-              Help
+              {meeting.githubRepoUrl ? "Change" : "Choose"}
             </a>
           </SectionHeader>
-          <RepositoryPicker state={state} />
+          <p className="break-all text-sm">{meeting.githubRepoUrl ?? "None yet."}</p>
         </section>
       )}
 
-      <Notes state={state} />
+      <Notes state={state} canAdd={canAdd} />
 
       {canManage && (
         <section>
@@ -85,43 +75,18 @@ export function SetupPanel({
           <DomainTerms terms={meeting.glossary} onChange={(glossary) => save({ glossary })} />
         </section>
       )}
-
-      {people && (
-        <section>
-          <SectionHeader
-            title="People"
-            hint="Developers can edit action items and this setup. Guests read along."
-          />
-          <ul className="divide-y rounded-lg border">
-            {people.participants.map((p) => (
-              <li key={p.identity} className="flex items-center justify-between gap-3 px-3 py-2 text-sm">
-                <span className="min-w-0 truncate">{p.name || p.identity}</span>
-                {p.identity === people.localIdentity ? (
-                  <span className="text-muted-foreground">You, owner</span>
-                ) : (
-                  <select
-                    aria-label={`Role of ${p.name || p.identity}`}
-                    value={people.roleMap[p.identity] ?? "business"}
-                    onChange={(e) =>
-                      people.setRole(p.identity, e.target.value as AssignableRole)
-                    }
-                    className="h-8 rounded-md border border-input bg-input px-2 text-sm"
-                  >
-                    <option value="business">Guest</option>
-                    <option value="technical">Developer</option>
-                  </select>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }
 
 // One field for both: a web address is stored as a link, anything else as a note.
-function Notes({ state: { meeting, changed } }: { state: MeetingState }) {
+function Notes({
+  state: { meeting, changed },
+  canAdd,
+}: {
+  state: MeetingState;
+  canAdd: boolean;
+}) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -155,17 +120,19 @@ function Notes({ state: { meeting, changed } }: { state: MeetingState }) {
         title="Notes and links"
         hint="Used for the action items, together with what is said."
       />
-      <form onSubmit={add} className="flex gap-2">
-        <Input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="A note or https://…"
-          aria-label="Note or link"
-        />
-        <Button type="submit" variant="outline" disabled={busy}>
-          Add
-        </Button>
-      </form>
+      {canAdd && (
+        <form onSubmit={add} className="flex gap-2">
+          <Input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="A note or https://…"
+            aria-label="Note or link"
+          />
+          <Button type="submit" variant="outline" disabled={busy}>
+            Add
+          </Button>
+        </form>
+      )}
       {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
       {meeting.context.length > 0 && (
         <ul className="mt-3 divide-y rounded-lg border">

@@ -13,6 +13,8 @@ export function integrationStatus(): Record<string, boolean> {
     deepgram: !!env.DEEPGRAM_API_KEY,
     anthropic: !!env.ANTHROPIC_API_KEY,
     githubApp: !!(env.GITHUB_APP_ID && env.GITHUB_APP_SLUG && env.GITHUB_APP_PRIVATE_KEY),
+    // Needed as well, to choose a repository for a project.
+    githubAppSignIn: !!(env.GITHUB_APP_CLIENT_ID && env.GITHUB_APP_CLIENT_SECRET),
     codingAgent: !!(
       env.AGENT_ID &&
       env.ENVIRONMENT_ID &&

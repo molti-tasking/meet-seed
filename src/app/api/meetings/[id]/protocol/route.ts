@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { generateProtocol } from "@/lib/ai";
-import { ownerGuard } from "@/lib/session";
+import { meetingAccess } from "@/lib/access";
 import { STATE_LABEL, itemProgress } from "@/lib/progress";
 import { log } from "@/lib/logger";
 
@@ -13,7 +13,10 @@ export async function POST(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
+  const access = await meetingAccess((await params).id, "developer");
+  if (access.denied) return access.denied;
+  const { meeting } = access;
+  const { id } = meeting;
   if (!process.env.ANTHROPIC_API_KEY) {
     return NextResponse.json(
       { error: "ANTHROPIC_API_KEY is not configured" },
@@ -21,16 +24,6 @@ export async function POST(
     );
   }
 
-  const [meeting] = await db
-    .select()
-    .from(schema.meetings)
-    .where(eq(schema.meetings.id, id))
-    .limit(1);
-  if (!meeting) {
-    return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
-  }
-  const denied = await ownerGuard(meeting);
-  if (denied) return NextResponse.json({ error: denied }, { status: 403 });
 
   const [segments, items, runs] = await Promise.all([
     db

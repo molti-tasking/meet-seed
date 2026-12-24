@@ -13,10 +13,11 @@ The call, and beside it (below it on a phone) one panel with three tabs:
 |---|---|
 | **Conversation** | *Topics*: the current topic, where it stands, and the earlier ones, kept up to date while people talk. *Transcript*: every line, under its topic. |
 | **Results** | Action items, then the specification written from them, then the protocol. "Copy whole meeting" puts all of it on the clipboard as Markdown. |
-| **Setup** | Repository, notes and links, spoken language and names, and who is a developer or a guest. |
+| **Setup** | Notes and links, spoken language and names. |
 
-The person who started the meeting controls what costs money or writes to a
-repository. Guests join by link without an account and read along.
+Meetings belong to a **project**, which has one repository and its people. Owners
+and developers control what costs money or writes to the repository; clients see
+everything. Guests join a single meeting by link, without an account.
 
 ## Architecture
 
@@ -26,7 +27,7 @@ Browser (per participant)
   ├─ mic audio ──► Deepgram WS (direct, short-lived key) ──► transcript text
   │                         ├─► published over the LiveKit data channel (speaker = identity)
   │                         └─► POST /api/meetings/[id]/transcript (persisted)
-  └─ owner only: new lines ──► POST .../topics every few lines
+  └─ one developer: new lines ──► POST .../topics every few lines
 
 Next.js API routes (Node)
   ├─ /api/token            LiveKit JWT (livekit-server-sdk)
@@ -34,6 +35,10 @@ Next.js API routes (Node)
   ├─ /api/meetings...      CRUD + transcript / context (Drizzle + Postgres)
   ├─ .../topics            sorts new lines into topics (small, fast model)
   └─ .../action-items, .../protocol   Claude over transcript + context
+
+Access: every route asks src/lib/access.ts first (requireUser, projectAccess,
+meetingAccess). Members have a role in the project; joining a call gives a signed
+pass for that meeting. `npm test` fails for a route without a check.
 
 One copy of the meeting: loadMeeting() (src/lib/meeting.ts) feeds the first render
 and every re-read; useMeeting() holds it in the browser and re-reads on a sync signal.
@@ -65,16 +70,14 @@ One-time setup creates the persistent agent + environment:
 npm run setup:agent   # prints AGENT_ID / ENVIRONMENT_ID / VAULT_ID
 ```
 
-**Connecting GitHub per meeting (recommended):** register a **GitHub App**
-(Contents + Pull requests: write, Metadata: read) with its Setup URL pointed at
-`/api/github/app/callback`, and set `GITHUB_APP_ID` / `GITHUB_APP_SLUG` /
-`GITHUB_APP_PRIVATE_KEY`. Each room then has a **Connect GitHub** button; on
-install we store the installation and mint a **short-lived, repo-scoped
-installation token per run** (held in an ephemeral per-run vault that's archived
-when the run finishes). No long-lived PAT is stored.
+**Connecting GitHub per project (recommended):** register a **GitHub App** as
+described in [DEPLOY.md](DEPLOY.md). A developer signs in to GitHub on the project
+page and chooses one of the repositories they can write to. Each run gets a
+**short-lived, repo-scoped installation token** (held in an ephemeral per-run vault
+that's archived when the run finishes).
 
 **Fallback:** if no App is configured, set a global `GITHUB_PAT` + `VAULT_ID`
-(from `setup:agent`) and all rooms share that token.
+(from `setup:agent`) and all projects share that token.
 
 Requires the Managed Agents beta on your Anthropic account. Repo source is
 cloned into Anthropic's hosted sandbox.
@@ -145,7 +148,8 @@ tokens) so the cost estimate is right.
 
 ## Using it
 
-1. Create a meeting (optionally attach a GitHub repo URL).
+1. Sign in (without `RESEND_API_KEY` the link is printed in the server log) and
+   start a meeting in a new project.
 2. Open the room in two browser tabs and join with different names to see the
    video grid populate.
 3. Speak — the transcript streams into both tabs, labeled per speaker.

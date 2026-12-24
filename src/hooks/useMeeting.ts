@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import type { Meeting } from "@/lib/meeting";
+import { send } from "@/lib/request";
 import { useResourceSync } from "@/hooks/useMeetingSync";
 
 /**
@@ -43,20 +44,10 @@ export function useMeeting(initial: Meeting) {
     void refresh();
   }, [notify, refresh]);
 
-  // Change fields of the meeting itself (repository, language, domain terms).
+  // Change fields of the meeting itself (language, domain terms).
   const update = useCallback(
-    async (fields: {
-      githubRepoUrl?: string;
-      githubInstallationId?: string;
-      language?: string;
-      glossary?: string[];
-    }) => {
-      const res = await fetch(`/api/meetings/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(fields),
-      });
-      if (!res.ok) throw new Error("Could not save the change");
+    async (fields: { language?: string; glossary?: string[] }) => {
+      await send("PATCH", `/api/meetings/${id}`, fields);
       changed();
     },
     [id, changed]

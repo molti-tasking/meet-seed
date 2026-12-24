@@ -4,6 +4,7 @@ import { useEffect, useInsertionEffect, useRef } from "react";
 
 type Options = {
   enabled: boolean;
+  meetingId: string;
   // Deepgram language: "multi" (auto DE/EN/…), or a code like "de", "en".
   language: string;
   // Mirrors the LiveKit microphone state. Audio is only streamed to Deepgram
@@ -26,6 +27,7 @@ type Options = {
  */
 export function useDeepgramTranscription({
   enabled,
+  meetingId,
   language,
   micEnabled,
   keyterms,
@@ -56,7 +58,11 @@ export function useDeepgramTranscription({
     let stream: MediaStream | null = null;
 
     async function start() {
-      const tokenRes = await fetch("/api/deepgram/token", { method: "POST" });
+      const tokenRes = await fetch("/api/deepgram/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ meetingId }),
+      });
       if (!tokenRes.ok) {
         const body = await tokenRes.text().catch(() => "");
         console.error(
@@ -134,5 +140,5 @@ export function useDeepgramTranscription({
         ws.close();
       }
     };
-  }, [enabled, language, keytermsKey]);
+  }, [enabled, meetingId, language, keytermsKey]);
 }

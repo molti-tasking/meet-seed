@@ -4,29 +4,26 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { sortIntoTopics } from "@/lib/ai";
 import { parseStrings } from "@/lib/meeting";
-import { ownerGuard } from "@/lib/session";
+import { meetingAccess } from "@/lib/access";
 import { applyTopicPass } from "@/lib/topics";
 import { log } from "@/lib/logger";
 
 // The most lines sorted in one pass; a longer backlog takes several.
 const BATCH = 120;
 
-// Sort the lines said since the last pass into topics. The owner's browser calls
+// Sort the lines said since the last pass into topics. A developer's browser calls
 // this every few lines while people talk, so the topics keep themselves up to
 // date without anyone pressing a button.
 export async function POST(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
-  const { meetings, transcriptSegments: segments, transcriptTopics } = schema;
+  const access = await meetingAccess((await params).id, "developer");
+  if (access.denied) return access.denied;
+  const { meeting } = access;
+  const { id } = meeting;
+  const { transcriptSegments: segments, transcriptTopics } = schema;
 
-  const [meeting] = await db.select().from(meetings).where(eq(meetings.id, id)).limit(1);
-  if (!meeting) {
-    return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
-  }
-  const denied = await ownerGuard(meeting);
-  if (denied) return NextResponse.json({ error: denied }, { status: 403 });
 
   const all = await db
     .select()

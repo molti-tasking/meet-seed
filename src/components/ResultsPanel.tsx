@@ -15,13 +15,11 @@ import { meetingMarkdown } from "@/lib/export";
  */
 export function ResultsPanel({
   state,
-  canEdit,
-  isOwner,
+  canManage,
 }: {
   state: MeetingState;
-  canEdit: boolean;
-  // Starting agents and writing the protocol (enforced on the server too).
-  isOwner: boolean;
+  // Owners and developers of the project (checked on the server too).
+  canManage: boolean;
 }) {
   const { meeting, changed } = state;
   const [copied, setCopied] = useState(false);
@@ -38,13 +36,13 @@ export function ResultsPanel({
 
   return (
     <div className="h-full space-y-8 overflow-y-auto p-4">
-      <ActionItems meeting={meeting} changed={changed} canEdit={canEdit} />
+      <ActionItems meeting={meeting} changed={changed} canEdit={canManage} />
       <SpecRuns
         meetingId={meeting.id}
-        canStart={isOwner}
+        canStart={canManage}
         blocker={
           !meeting.githubRepoUrl
-            ? "Connect a repository in Setup first."
+            ? "Choose a repository for the project first."
             : meeting.actionItems.length === 0
               ? "Generate action items first."
               : !meeting.actionItems.some((a) => a.state === "open")
@@ -53,7 +51,7 @@ export function ResultsPanel({
         }
         changed={changed}
       />
-      <Protocol meetingId={meeting.id} markdown={meeting.protocol} changed={changed} canWrite={isOwner} />
+      <Protocol meetingId={meeting.id} markdown={meeting.protocol} changed={changed} canWrite={canManage} />
       <div className="border-t pt-4">
         <Button size="sm" variant="outline" onClick={copyAll} className="gap-1.5">
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}

@@ -44,7 +44,7 @@ export function SpecRuns({
   changed,
 }: {
   meetingId: string;
-  // Starting runs and merging is the owner's call (enforced on the server too).
+  // Starting runs and merging is for developers (checked on the server too).
   canStart: boolean;
   // What has to happen before a spec can be written; null when nothing does.
   blocker: string | null;
@@ -85,7 +85,7 @@ export function SpecRuns({
   }, [refetchList]);
 
   // Poll the thread of every non-terminal run. Reading a run also moves its
-  // status on, so the owner's browser does it; everyone else re-reads the list.
+  // status on, so developers' browsers do it; everyone else re-reads the list.
   const reqsRef = useRef(reqs);
   useEffect(() => {
     reqsRef.current = reqs;

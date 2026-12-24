@@ -1,46 +1,45 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
-import { db, schema } from "@/lib/db";
-import { verifyState } from "@/lib/githubApp";
+import { projectAccess } from "@/lib/access";
+import { appBase, getAuthorizeUrl, readState, rememberGithubUser } from "@/lib/githubUser";
 import { log } from "@/lib/logger";
 
-// GitHub's App Setup URL points here. After install we get an installation_id
-// and our signed state (which binds it to the meeting). Store it and bounce the
-// user back into the meeting.
+// GitHub sends people back here, both after signing in (with a code) and after
+// installing the App (with an installation_id, which anyone could make up and is
+// therefore ignored). Either way it ends at the choice of repository, which
+// lists what GitHub says this person can write to.
 export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const installationId = url.searchParams.get("installation_id");
-  const state = url.searchParams.get("state");
+  const query = new URL(req.url).searchParams;
+  const base = appBase(req);
+  const to = (path: string) => NextResponse.redirect(new URL(path, base));
 
-  if (!installationId || !state) {
+  const rawState = query.get("state");
+  // Changing the App's access directly on GitHub leads here without a state.
+  if (!rawState) return to("/");
+  const state = readState(rawState);
+  if (!state) {
     return NextResponse.json(
-      { error: "Missing installation_id or state" },
+      { error: "This link has expired. Start again on the project page." },
       { status: 400 }
     );
   }
-
-  const meetingId = verifyState(state);
-  if (!meetingId) {
-    log.warn("github/app/callback: invalid state (expired or tampered)");
-    return NextResponse.json({ error: "Invalid state" }, { status: 400 });
-  }
-  log.info("github/app/callback: installation connected", { meetingId, installationId });
-
-  const [meeting] = await db
-    .update(schema.meetings)
-    .set({ githubInstallationId: installationId })
-    .where(eq(schema.meetings.id, meetingId))
-    .returning();
-
-  if (!meeting) {
-    return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
+  const access = await projectAccess(state.project, "developer");
+  if (access.denied) return access.denied;
+  if (access.user.id !== state.user) {
+    return NextResponse.json({ error: "Another person started this" }, { status: 403 });
   }
 
-  // The connect flow runs in a popup; land on a page that signals the opener and
-  // closes itself. Use APP_URL when set, since behind a reverse proxy the request
-  // origin can resolve to the internal host (localhost:3000).
-  const base = process.env.APP_URL || url.origin;
-  return NextResponse.redirect(
-    new URL(`/github/connected?room=${encodeURIComponent(meeting.roomName)}`, base)
-  );
+  const project = `/projects/${access.project.id}`;
+  if (query.get("error")) return to(project); // declined on GitHub
+  const code = query.get("code");
+  if (!code) return NextResponse.redirect(getAuthorizeUrl(rawState, base));
+  try {
+    await rememberGithubUser(code, base);
+  } catch (err) {
+    log.warn("github/app/callback: sign-in failed", { projectId: access.project.id, err });
+    return NextResponse.json(
+      { error: "GitHub did not confirm the sign-in. Start again on the project page." },
+      { status: 502 }
+    );
+  }
+  return to(`${project}/repository`);
 }

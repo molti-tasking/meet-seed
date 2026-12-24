@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import { ownerGuardById } from "@/lib/session";
+import { meetingAccess } from "@/lib/access";
 import { mergePullRequest } from "@/lib/pullRequests";
 
 // Merge the pull request a coding agent opened. Done server-side via the GitHub
@@ -10,7 +10,10 @@ export async function POST(
   _req: Request,
   { params }: { params: Promise<{ id: string; reqId: string }> }
 ) {
-  const { id, reqId } = await params;
+  const { id: meetingId, reqId } = await params;
+  const access = await meetingAccess(meetingId, "developer");
+  if (access.denied) return access.denied;
+  const { id } = access.meeting;
 
   const [request] = await db
     .select()
@@ -26,8 +29,6 @@ export async function POST(
   if (!request) {
     return NextResponse.json({ error: "Request not found" }, { status: 404 });
   }
-  const denied = await ownerGuardById(id);
-  if (denied) return NextResponse.json({ error: denied }, { status: 403 });
   if (request.status !== "needs_review" || !request.prNumber) {
     return NextResponse.json(
       { error: "No open pull request to merge for this request" },

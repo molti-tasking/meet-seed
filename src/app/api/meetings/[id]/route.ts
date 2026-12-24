@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
+import { meetingAccess } from "@/lib/access";
 import { db, schema } from "@/lib/db";
 import { loadMeeting } from "@/lib/meeting";
 
@@ -8,21 +9,21 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const loaded = await loadMeeting((await params).id);
-  if (!loaded) {
-    return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
-  }
-  return NextResponse.json({ meeting: loaded.meeting });
+  const access = await meetingAccess((await params).id, "reader");
+  if (access.denied) return access.denied;
+  return NextResponse.json({ meeting: await loadMeeting(access.meeting) });
 }
 
+// Change the spoken language or the names to spell correctly.
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
+  const access = await meetingAccess((await params).id, "developer");
+  if (access.denied) return access.denied;
+
   const body = await req.json().catch(() => ({}));
   const data: Partial<typeof schema.meetings.$inferInsert> = {};
-  if (typeof body.status === "string") data.status = body.status;
   if (typeof body.language === "string") data.language = body.language;
   // Domain glossary: store the full array of terms as JSON.
   if (Array.isArray(body.glossary))
@@ -32,18 +33,10 @@ export async function PATCH(
         .map((t: string) => t.trim())
         .filter(Boolean)
     );
-  if (typeof body.githubRepoUrl === "string")
-    data.githubRepoUrl = body.githubRepoUrl.trim() || null;
-  // Bind a (possibly inherited) GitHub App installation to this meeting so
-  // indexing and coding agents can authenticate against the chosen repo.
-  if (typeof body.githubInstallationId === "string")
-    data.githubInstallationId = body.githubInstallationId.trim() || null;
+  if (Object.keys(data).length === 0) {
+    return NextResponse.json({ error: "Nothing to change" }, { status: 400 });
+  }
 
-  const [meeting] = await db
-    .update(schema.meetings)
-    .set(data)
-    .where(eq(schema.meetings.id, id))
-    .returning();
-
-  return NextResponse.json({ meeting });
+  await db.update(schema.meetings).set(data).where(eq(schema.meetings.id, access.meeting.id));
+  return NextResponse.json({ ok: true });
 }

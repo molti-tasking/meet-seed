@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
+import { meetingAccess } from "@/lib/access";
 import { db, schema } from "@/lib/db";
 
 // Edit an action item, tick it off, or reopen it.
@@ -7,7 +8,10 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string; itemId: string }> }
 ) {
-  const { id, itemId } = await params;
+  const { id: meetingId, itemId } = await params;
+  const access = await meetingAccess(meetingId, "developer");
+  if (access.denied) return access.denied;
+  const { id } = access.meeting;
   const body = await req.json().catch(() => ({}));
 
   const data: Partial<typeof schema.actionItems.$inferInsert> = {};
@@ -43,7 +47,10 @@ export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ id: string; itemId: string }> }
 ) {
-  const { id, itemId } = await params;
+  const { id: meetingId, itemId } = await params;
+  const access = await meetingAccess(meetingId, "developer");
+  if (access.denied) return access.denied;
+  const { id } = access.meeting;
   await db
     .delete(schema.actionItems)
     .where(and(eq(schema.actionItems.id, itemId), eq(schema.actionItems.meetingId, id)));

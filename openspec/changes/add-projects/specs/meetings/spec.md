@@ -3,11 +3,11 @@
 ## MODIFIED Requirements
 
 ### Requirement: A meeting has one owner
-The system SHALL let the person who started a meeting and the developers and owners of its project run it, by their account. The server SHALL refuse these actions to everyone else.
+The system SHALL let the owners and developers of a project run its meetings, by their account, whoever started them. Where other requirements speak of the owner of a meeting, they mean these people. The server SHALL refuse these actions to everyone else.
 
 #### Scenario: Owner returns on another device
-- **WHEN** the owner of a meeting opens it elsewhere and is signed in there
-- **THEN** they are the owner there too
+- **WHEN** a developer opens a meeting on another device and is signed in there
+- **THEN** they can run it there too
 
 #### Scenario: Colleague takes over
 - **WHEN** another developer of the project opens the meeting

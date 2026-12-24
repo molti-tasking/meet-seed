@@ -119,8 +119,8 @@ function buildImplementSpecBrief(args: {
   ].join("\n");
 }
 
-// Resolve the GitHub auth for a run: a per-meeting App installation token (in a
-// fresh ephemeral vault) when the meeting is connected via the App, otherwise
+// Resolve the GitHub auth for a run: an App installation token (in a
+// fresh ephemeral vault) when the project is connected via the App, otherwise
 // the global PAT + shared vault.
 async function resolveGithubAuth(args: {
   repoUrl: string;
@@ -138,11 +138,12 @@ async function resolveGithubAuth(args: {
     });
     return { token, vaultId: vault.id, ephemeralVaultId: vault.id };
   }
-  if (VAULT_ID && GITHUB_PAT) {
+  // Never next to a GitHub App: see repositoryAccess().
+  if (!isGithubAppConfigured() && VAULT_ID && GITHUB_PAT) {
     return { token: GITHUB_PAT, vaultId: VAULT_ID };
   }
   throw new Error(
-    "No GitHub auth available for this meeting (connect the GitHub App or set GITHUB_PAT + VAULT_ID)",
+    "No GitHub access for this project (connect GitHub, or set GITHUB_PAT + VAULT_ID)",
   );
 }
 
