@@ -20,7 +20,7 @@ export async function POST(
     return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
   }
 
-  const [transcript, context] = await Promise.all([
+  const [transcript, context, existing] = await Promise.all([
     db
       .select()
       .from(schema.transcriptSegments)
@@ -31,6 +31,10 @@ export async function POST(
       .from(schema.contextItems)
       .where(eq(schema.contextItems.meetingId, id))
       .orderBy(asc(schema.contextItems.createdAt)),
+    db
+      .select({ title: schema.actionItems.title, description: schema.actionItems.description })
+      .from(schema.actionItems)
+      .where(eq(schema.actionItems.meetingId, id)),
   ]);
 
   let generated;
@@ -42,6 +46,7 @@ export async function POST(
         text: t.text,
       })),
       context: context.map((c) => ({ type: c.type, content: c.content })),
+      existing,
     });
   } catch (err) {
     return NextResponse.json(

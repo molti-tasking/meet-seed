@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 
-// Edit an action item (title / description / priority).
+// Edit an action item, tick it off, or reopen it.
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ id: string; itemId: string }> }
@@ -14,6 +14,13 @@ export async function PATCH(
   if (typeof body.title === "string") data.title = body.title.trim();
   if (typeof body.description === "string") data.description = body.description.trim();
   if (["low", "medium", "high"].includes(body.priority)) data.priority = body.priority;
+
+  if (body.status === "done") data.status = "done";
+  if (body.status === "open") {
+    data.status = "open";
+    // Let go of the run that covered it, or a merged one would keep it done.
+    data.specRequestId = null;
+  }
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "Nothing to update" }, { status: 400 });

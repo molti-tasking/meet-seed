@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import {
-  isCodingAgentConfigured,
-  startCodingSession,
-  type ActionItemBrief,
-} from "@/lib/agents";
-import { parseStrings } from "@/lib/meeting";
+import { isCodingAgentConfigured, startCodingSession } from "@/lib/agents";
+import { loadMeeting } from "@/lib/meeting";
 import { log } from "@/lib/logger";
 import { ownerGuard } from "@/lib/session";
 
@@ -90,25 +86,15 @@ export async function POST(
     branch = specRequest.branch;
   }
 
-  let actionItems: ActionItemBrief[] = [];
-  if (!specRequest) {
-    const items = await db
-      .select()
-      .from(schema.actionItems)
-      .where(eq(schema.actionItems.meetingId, id))
-      .orderBy(desc(schema.actionItems.createdAt));
-    if (items.length === 0) {
-      return NextResponse.json(
-        { error: "Generate action items before starting an agent" },
-        { status: 400 }
-      );
-    }
-    actionItems = items.map((a) => ({
-      title: a.title,
-      description: a.description,
-      fileRefs: parseStrings(a.fileRefs),
-      priority: a.priority,
-    }));
+  // A spec covers what is still to do; items already in a run or done stay out.
+  const items = specRequest
+    ? []
+    : ((await loadMeeting(id))?.meeting.actionItems ?? []).filter((a) => a.state === "open");
+  if (!specRequest && items.length === 0) {
+    return NextResponse.json(
+      { error: "There is no action item left to do" },
+      { status: 400 }
+    );
   }
 
   const kind = specRequest ? "implement" : "spec";
@@ -116,7 +102,7 @@ export async function POST(
     meetingId: id,
     kind,
     repo: meeting.githubRepoUrl,
-    items: actionItems.length,
+    items: items.length,
   });
 
   let started: { sessionId: string; vaultId?: string };
@@ -126,7 +112,7 @@ export async function POST(
       repoUrl: meeting.githubRepoUrl,
       branch,
       installationId: meeting.githubInstallationId,
-      actionItems,
+      actionItems: items,
       kind,
       prUrl: specRequest?.prUrl,
     });
@@ -151,6 +137,13 @@ export async function POST(
       status: "running",
     })
     .returning();
+
+  if (items.length > 0) {
+    await db
+      .update(schema.actionItems)
+      .set({ specRequestId: request.id })
+      .where(inArray(schema.actionItems.id, items.map((i) => i.id)));
+  }
 
   return NextResponse.json({ request }, { status: 201 });
 }

@@ -1,5 +1,6 @@
 import { asc, desc, eq, or } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { itemProgress } from "@/lib/progress";
 
 // Everything the meeting room shows, in one shape. Used for the first render
 // (the page) and for every re-read after it (GET /api/meetings/[id]), so the two
@@ -12,9 +13,15 @@ export async function loadMeeting(idOrRoom: string) {
     .limit(1);
   if (!meeting) return null;
 
-  const { transcriptSegments, transcriptTopics, contextItems, actionItems, meetingProtocols } =
-    schema;
-  const [transcript, topics, context, items, [protocol]] = await Promise.all([
+  const {
+    transcriptSegments,
+    transcriptTopics,
+    contextItems,
+    actionItems,
+    codeChangeRequests: runsTable,
+    meetingProtocols,
+  } = schema;
+  const [transcript, topics, context, items, runs, [protocol]] = await Promise.all([
     db
       .select({
         id: transcriptSegments.id,
@@ -46,10 +53,22 @@ export async function loadMeeting(idOrRoom: string) {
         description: actionItems.description,
         fileRefs: actionItems.fileRefs,
         priority: actionItems.priority,
+        status: actionItems.status,
+        specRequestId: actionItems.specRequestId,
       })
       .from(actionItems)
       .where(eq(actionItems.meetingId, meeting.id))
       .orderBy(desc(actionItems.createdAt)),
+    db
+      .select({
+        id: runsTable.id,
+        specRequestId: runsTable.specRequestId,
+        status: runsTable.status,
+        prUrl: runsTable.prUrl,
+      })
+      .from(runsTable)
+      .where(eq(runsTable.meetingId, meeting.id))
+      .orderBy(desc(runsTable.createdAt)),
     db
       .select({ markdown: meetingProtocols.markdown })
       .from(meetingProtocols)
@@ -70,7 +89,11 @@ export async function loadMeeting(idOrRoom: string) {
       transcript,
       topics,
       context,
-      actionItems: items.map((i) => ({ ...i, fileRefs: parseStrings(i.fileRefs) })),
+      actionItems: items.map(({ status, specRequestId, ...item }) => ({
+        ...item,
+        fileRefs: parseStrings(item.fileRefs),
+        ...itemProgress({ status, specRequestId }, runs),
+      })),
       protocol: protocol?.markdown ?? null,
     },
   };

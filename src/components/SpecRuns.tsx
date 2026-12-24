@@ -41,12 +41,15 @@ export function SpecRuns({
   meetingId,
   canStart,
   blocker,
+  changed,
 }: {
   meetingId: string;
   // Starting runs and merging is the owner's call (enforced on the server too).
   canStart: boolean;
   // What has to happen before a spec can be written; null when nothing does.
   blocker: string | null;
+  // Tells everyone to re-read the meeting: action items follow the runs.
+  changed: () => void;
 }) {
   const [reqs, setReqs] = useState<Req[]>([]);
   const [threads, setThreads] = useState<Record<string, ThreadEntry[]>>({});
@@ -95,7 +98,10 @@ export function SpecRuns({
         fetch(`/api/meetings/${meetingId}/code-change/${r.id}`)
           .then((res) => res.json())
           .then((d) => {
-            if (d.request) upsert(d.request);
+            if (d.request) {
+              upsert(d.request);
+              if (d.request.status !== r.status) changed();
+            }
             if (d.entries) setThreads((t) => ({ ...t, [r.id]: d.entries }));
           })
           .catch(() => {});
@@ -104,7 +110,7 @@ export function SpecRuns({
     poll();
     const interval = setInterval(poll, 4000);
     return () => clearInterval(interval);
-  }, [canStart, meetingId, upsert]);
+  }, [canStart, meetingId, upsert, changed]);
 
   async function send(reqId: string) {
     const message = (drafts[reqId] ?? "").trim();
@@ -120,6 +126,7 @@ export function SpecRuns({
       if (res.ok) {
         upsert(d.request);
         notifyChange();
+        changed();
         setDrafts((s) => ({ ...s, [reqId]: "" }));
       }
     } finally {
@@ -138,6 +145,7 @@ export function SpecRuns({
       if (res.ok) {
         upsert(d.request);
         notifyChange();
+        changed();
       }
     } finally {
       setBusy(null);
@@ -159,6 +167,7 @@ export function SpecRuns({
       if (!res.ok) throw new Error(d.error ?? "Failed to start");
       upsert(d.request);
       notifyChange();
+      changed();
     } catch (e) {
       setStartError(e instanceof Error ? e.message : "Failed to start");
     } finally {

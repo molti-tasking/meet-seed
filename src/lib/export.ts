@@ -1,4 +1,5 @@
 import type { Meeting } from "@/lib/meeting";
+import { STATE_LABEL } from "@/lib/progress";
 import { byTopic } from "@/lib/stack";
 
 // The whole meeting as Markdown, to paste into a coding agent or a document.
@@ -13,11 +14,12 @@ export function meetingMarkdown(meeting: Meeting): string {
       "## Action items in detail",
       ...meeting.actionItems.map((a) =>
         [
-          `### ${a.title} (${a.priority})`,
+          `### ${a.title}`,
+          `Priority: ${a.priority}. Status: ${STATE_LABEL[a.state].toLowerCase()}${a.prUrl ? ` (${a.prUrl})` : ""}.`,
           a.description,
           ...(a.fileRefs.length > 0 ? [`Files: ${a.fileRefs.join(", ")}`] : []),
-        ].join("\n\n")
-      )
+        ].join("\n\n"),
+      ),
     );
   }
   const said = meeting.topics.filter((t) => t.line);
