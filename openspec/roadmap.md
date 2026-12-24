@@ -32,8 +32,19 @@ Only step 1 is specified. Each further step gets its own change when it is next.
 ## How this fits the open proposals
 
 - `toggle-transcription` stands on its own and can be built at any time.
+- `listen-to-external-calls` (Microsoft Teams and others) needs no other step, but
+  comes after step 1 so that client conversations are protected. Its first task is
+  a trial that can happen at any time.
 - `share-decisions-with-participants` uses the guest identity from step 1.
 - `review-spec-with-fresh-context` fits after step 4.
 - `create-repository-from-meeting` becomes "create a repository for a project".
-- Step 2 changes one rule of `consolidate-meeting-room`: code may be written
-  without a specification if the request is marked as a small fix.
+- Step 2 changes one rule of `meeting-room`: code may be written without a
+  specification if the request is marked as a small fix.
+
+## Still to be tried in practice
+
+Built, merged and archived, but only tested with simulated services so far.
+What turns up becomes a new change.
+
+- A real meeting with two people: do the topics hold up with real speech?
+- One action item from specification to merge with real agents.

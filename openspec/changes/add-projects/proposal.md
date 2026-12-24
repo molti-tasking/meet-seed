@@ -21,6 +21,9 @@ Several products are developed at the same time, but every meeting stands alone 
 - `project-access`: how the server decides who may read, change and spend.
 
 ### Modified Capabilities
+- `meetings`: started by members of a project; run by its developers.
+- `repository-connection`: belongs to the project.
+- `usage-overview`: private to the project.
 
 ## Impact
 
