@@ -27,7 +27,8 @@ down between meetings are the others.
 | 5 | Ask the project | A chat, also in German: "Do we have A?" is answered with links to where it says so, and "please add C" becomes a request |
 | 6 | Meetings that know the project | Open requests are at hand in the call and new ones are matched to what exists |
 
-Only step 1 is specified. Each further step gets its own change when it is next.
+Step 1 is built. Of step 3, the current features are built (`show-current-features`);
+open changes, tasks and the archive are still to come. Each further step gets its own change when it is next.
 
 ## How this fits the open proposals
 

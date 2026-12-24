@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CurrentFeatures } from "@/components/CurrentFeatures";
 import { ProjectPeople } from "@/components/ProjectPeople";
 import { ProjectRepository } from "@/components/ProjectRepository";
 import { ProjectSettings } from "@/components/ProjectSettings";
@@ -28,6 +29,9 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const { project, role, user } = access;
   const { meetings, members, invites } = await projectContents(project.id);
   const canManage = allows(role, "developer");
+  const canConnect = isGithubAppConfigured() && isGithubSignInConfigured();
+  const usesServerToken =
+    !isGithubAppConfigured() && Boolean(process.env.GITHUB_PAT && process.env.VAULT_ID);
 
   return (
     <div className="min-h-screen">
@@ -37,53 +41,60 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           {project.name}
         </h1>
         <div className="mt-8 grid items-start gap-x-16 gap-y-12 md:grid-cols-[1fr_22rem]">
-          <section className="min-w-0">
-            <h2 className="font-heading text-lg font-semibold">Meetings</h2>
-            {meetings.length === 0 ? (
-              <p className="mt-2 text-sm text-muted-foreground">
-                {canManage ? "None yet. Start the first one." : "None yet."}
-              </p>
-            ) : (
-              <ul className="mt-3 divide-y rounded-xl border">
-                {meetings.map((m) => {
-                  const people = m.participants ? parseStrings(m.participants) : m.speakers;
-                  return (
-                    <li key={m.id} className="px-4 py-3 text-sm">
-                      <div className="flex items-baseline justify-between gap-4">
-                        <Link
-                          href={`/meeting/${m.roomName}`}
-                          className="min-w-0 break-words font-medium hover:underline"
-                        >
-                          {m.title}
-                        </Link>
-                        <time
-                          dateTime={m.createdAt.toISOString()}
-                          className="shrink-0 text-muted-foreground"
-                        >
-                          {m.createdAt.toLocaleDateString("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric",
-                          })}
-                        </time>
-                      </div>
-                      {people.length > 0 && (
-                        <p className="mt-0.5 break-words text-muted-foreground">{people.join(", ")}</p>
-                      )}
-                      {m.protocol && (
-                        <details className="mt-1.5">
-                          <summary className="cursor-pointer text-primary">Protocol</summary>
-                          <pre className="mt-2 whitespace-pre-wrap break-words font-sans leading-relaxed">
-                            {m.protocol}
-                          </pre>
-                        </details>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+          <div className="min-w-0 space-y-12">
+            <section>
+              <h2 className="font-heading text-lg font-semibold">Meetings</h2>
+              {meetings.length === 0 ? (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {canManage ? "None yet. Start the first one." : "None yet."}
+                </p>
+              ) : (
+                <ul className="mt-3 divide-y rounded-xl border">
+                  {meetings.map((m) => {
+                    const people = m.participants ? parseStrings(m.participants) : m.speakers;
+                    return (
+                      <li key={m.id} className="px-4 py-3 text-sm">
+                        <div className="flex items-baseline justify-between gap-4">
+                          <Link
+                            href={`/meeting/${m.roomName}`}
+                            className="min-w-0 break-words font-medium hover:underline"
+                          >
+                            {m.title}
+                          </Link>
+                          <time
+                            dateTime={m.createdAt.toISOString()}
+                            className="shrink-0 text-muted-foreground"
+                          >
+                            {m.createdAt.toLocaleDateString("en-GB", {
+                              day: "numeric",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                          </time>
+                        </div>
+                        {people.length > 0 && (
+                          <p className="mt-0.5 break-words text-muted-foreground">{people.join(", ")}</p>
+                        )}
+                        {m.protocol && (
+                          <details className="mt-1.5">
+                            <summary className="cursor-pointer text-primary">Protocol</summary>
+                            <pre className="mt-2 whitespace-pre-wrap break-words font-sans leading-relaxed">
+                              {m.protocol}
+                            </pre>
+                          </details>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </section>
+            <section>
+              <h2 className="font-heading text-lg font-semibold">Features</h2>
+              <p className="mb-3 mt-1 text-sm text-muted-foreground">What the product does today.</p>
+              <CurrentFeatures key={project.githubRepoUrl} projectId={project.id} />
+            </section>
+          </div>
 
           <div className="min-w-0 space-y-10">
             {canManage && (
@@ -96,7 +107,8 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
               projectId={project.id}
               repo={project.githubRepoUrl}
               connected={Boolean(project.githubInstallationId)}
-              canConnect={isGithubAppConfigured() && isGithubSignInConfigured()}
+              canConnect={canConnect}
+              needsSettings={!canConnect && !usesServerToken}
               canManage={canManage}
             />
             <ProjectPeople

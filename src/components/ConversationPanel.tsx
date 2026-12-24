@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Sparkles } from "lucide-react";
 import type { Speaking } from "@/hooks/useConversation";
 import type { Meeting } from "@/lib/meeting";
 import { byTopic, conversationStack, glance } from "@/lib/stack";
@@ -15,9 +15,12 @@ const FULL_TOPICS = 3;
 export function ConversationPanel({
   meeting,
   speaking,
+  onSuggest,
 }: {
   meeting: Meeting;
   speaking: Speaking[];
+  // Suggest next steps from what was said; absent for those who may not.
+  onSuggest?: () => void;
 }) {
   const [view, setView] = useState<View>("stack");
   const [openTopic, setOpenTopic] = useState<string | null>(null);
@@ -44,26 +47,37 @@ export function ConversationPanel({
 
   return (
     <div className="flex h-full flex-col">
-      <div
-        role="group"
-        aria-label="Show the conversation as"
-        className="mx-4 mt-3 flex shrink-0 self-start rounded-full bg-muted p-0.5"
-      >
-        {(["stack", "transcript"] as const).map((v) => (
+      <div className="mx-4 mt-3 flex shrink-0 items-center justify-between gap-3">
+        <div
+          role="group"
+          aria-label="Show the conversation as"
+          className="flex rounded-full bg-muted p-0.5"
+        >
+          {(["stack", "transcript"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={view === v}
+              onClick={() => choose(v)}
+              className={`min-h-8 rounded-full px-3 text-xs transition-colors ${
+                view === v
+                  ? "bg-background font-semibold text-foreground"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              {v === "stack" ? "Topics" : "Transcript"}
+            </button>
+          ))}
+        </div>
+        {onSuggest && (
           <button
-            key={v}
             type="button"
-            aria-pressed={view === v}
-            onClick={() => choose(v)}
-            className={`min-h-8 rounded-full px-3 text-xs transition-colors ${
-              view === v
-                ? "bg-background font-semibold text-foreground"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+            onClick={onSuggest}
+            className="inline-flex min-h-8 items-center gap-1.5 text-xs font-medium text-primary hover:underline"
           >
-            {v === "stack" ? "Topics" : "Transcript"}
+            <Sparkles className="size-3.5" /> Suggest next steps
           </button>
-        ))}
+        )}
       </div>
 
       {meeting.transcript.length === 0 && speaking.length === 0 ? (

@@ -32,6 +32,13 @@ export async function POST(
       .where(eq(schema.actionItems.meetingId, id)),
   ]);
 
+  if (transcript.length === 0 && context.length === 0) {
+    return NextResponse.json(
+      { error: "Nothing was said or noted yet to draw next steps from" },
+      { status: 400 }
+    );
+  }
+
   let generated;
   try {
     generated = await generateActionItems(id, {
