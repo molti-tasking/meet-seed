@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { SectionHeader } from "@/components/SectionHeader";
+import type { NextSteps } from "@/hooks/useNextSteps";
 import type { ActionItem, Meeting } from "@/lib/meeting";
 import { STATE_LABEL, type ItemState } from "@/lib/progress";
 
@@ -30,36 +31,20 @@ export function ActionItems({
   meeting,
   changed,
   canEdit,
+  nextSteps,
 }: {
   meeting: Meeting;
   changed: () => void;
   // Guests read the list; generating, editing and deleting is for the team.
   canEdit: boolean;
+  nextSteps: NextSteps;
 }) {
   const meetingId = meeting.id;
   const items = meeting.actionItems;
-  const [busy, setBusy] = useState(false);
-  const [nothingNew, setNothingNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({ title: "", description: "", priority: "medium" });
   const [pending, setPending] = useState<string | null>(null);
-
-  async function generate() {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/meetings/${meetingId}/action-items`, { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Failed to generate");
-      setNothingNew(data.actionItems.length === 0);
-      changed();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to generate");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function setDone(itemId: string, done: boolean) {
     setPending(itemId);
@@ -261,21 +246,33 @@ export function ActionItems({
         }
       >
         {canEdit && (
-          <Button size="sm" onClick={generate} disabled={busy} className="gap-1.5">
-            {busy ? (
+          <Button size="sm" onClick={nextSteps.suggest} disabled={nextSteps.busy || !nextSteps.ready} className="gap-1.5">
+            {nextSteps.busy ? (
               <Loader2 className="size-3.5 animate-spin" />
             ) : (
               <Sparkles className="size-3.5" />
             )}
-            {busy ? "Generating…" : "Generate"}
+            {nextSteps.busy ? "Reading the meeting…" : "Suggest next steps"}
           </Button>
         )}
       </SectionHeader>
+      {nextSteps.error && <p className="mb-2 text-xs text-destructive">{nextSteps.error}</p>}
       {error && <p className="mb-2 text-xs text-destructive">{error}</p>}
+      {items.length === 0 && !nextSteps.busy && !nextSteps.nothingNew && (
+        <p className="text-sm text-muted-foreground">
+          {!canEdit
+            ? "None yet."
+            : nextSteps.ready
+              ? "None yet. They are suggested from the conversation and the notes."
+              : "None yet. First say something or add a note."}
+        </p>
+      )}
       <div className="space-y-3">
-        {nothingNew && (
+        {nextSteps.nothingNew && (
           <p className="mb-2 text-xs text-muted-foreground">
-            Nothing new was said that is not on the list already.
+            {items.length > 0
+              ? "Nothing new was said that is not on the list already."
+              : "Nothing was said yet that calls for a next step."}
           </p>
         )}
         {left.map(card)}

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { ActionItems } from "@/components/ActionItems";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SpecRuns } from "@/components/SpecRuns";
+import type { NextSteps } from "@/hooks/useNextSteps";
 import type { MeetingState } from "@/hooks/useMeeting";
 import { meetingMarkdown } from "@/lib/export";
 
@@ -16,10 +17,12 @@ import { meetingMarkdown } from "@/lib/export";
 export function ResultsPanel({
   state,
   canManage,
+  nextSteps,
 }: {
   state: MeetingState;
   // Owners and developers of the project (checked on the server too).
   canManage: boolean;
+  nextSteps: NextSteps;
 }) {
   const { meeting, changed } = state;
   const [copied, setCopied] = useState(false);
@@ -36,7 +39,7 @@ export function ResultsPanel({
 
   return (
     <div className="h-full space-y-8 overflow-y-auto p-4">
-      <ActionItems meeting={meeting} changed={changed} canEdit={canManage} />
+      <ActionItems meeting={meeting} changed={changed} canEdit={canManage} nextSteps={nextSteps} />
       <SpecRuns
         meetingId={meeting.id}
         canStart={canManage}
@@ -44,7 +47,7 @@ export function ResultsPanel({
           !meeting.githubRepoUrl
             ? "Choose a repository for the project first."
             : meeting.actionItems.length === 0
-              ? "Generate action items first."
+              ? "Suggest next steps first."
               : !meeting.actionItems.some((a) => a.state === "open")
                 ? "Every action item is done or already being worked on."
                 : null

@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { parseRepoUrl, sameRepo } from "@/lib/github";
 import { isGithubAppConfigured } from "@/lib/githubApp";
+import { isGithubSignInConfigured } from "@/lib/githubUser";
 
 /**
  * How the server may reach a meeting's repository: through the connection of
@@ -28,7 +29,11 @@ export async function repositoryAccess(
   // deployment for one team. With one, that token would reach repositories the
   // person asking has no right to.
   if (isGithubAppConfigured() && !project.githubInstallationId) {
-    return { error: "Connect the repository to GitHub on the project page first" };
+    return {
+      error: isGithubSignInConfigured()
+        ? "Connect the repository to GitHub on the project page first"
+        : "GitHub cannot be connected yet: set GITHUB_APP_CLIENT_ID and GITHUB_APP_CLIENT_SECRET on the server",
+    };
   }
   return { repo: current, installationId: project.githubInstallationId };
 }

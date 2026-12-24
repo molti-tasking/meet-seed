@@ -13,11 +13,14 @@ import {
 import { Check, Loader2, UserPlus } from "lucide-react";
 import { VideoGrid } from "./VideoGrid";
 import { ConversationPanel } from "./ConversationPanel";
+import { CurrentFeatures } from "./CurrentFeatures";
 import { ResultsPanel } from "./ResultsPanel";
+import { SectionHeader } from "./SectionHeader";
 import { SetupPanel } from "./SetupPanel";
 import { ScreenShareCapture } from "./ScreenShareCapture";
 import { useConversation } from "@/hooks/useConversation";
 import { useMeeting } from "@/hooks/useMeeting";
+import { useNextSteps } from "@/hooks/useNextSteps";
 import type { Meeting } from "@/lib/meeting";
 import { message, send } from "@/lib/request";
 import { allows, type Role } from "@/lib/roles";
@@ -130,6 +133,8 @@ export function MeetingRoom({
 const TABS = [
   { id: "conversation", label: "Conversation" },
   { id: "results", label: "Results" },
+  // Only for members of the project: a guest sees this meeting, not the product.
+  { id: "features", label: "Features" },
   { id: "setup", label: "Setup" },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
@@ -146,21 +151,23 @@ function MeetingWorkspace({ initial, role }: { initial: Meeting; role: Role }) {
     sortsTopics: useSortsTopics(),
   });
   const canManage = allows(role, "developer");
+  const nextSteps = useNextSteps(state);
   const [tab, setTab] = useState<Tab>("conversation");
+  const project = allows(role, "client") ? meeting.project : null;
 
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2">
         <h1 className="min-w-0 truncate font-heading text-sm font-semibold">
           {meeting.title}
-          {meeting.project && allows(role, "client") && (
+          {project && (
             // A new tab, so that the call goes on.
             <Link
-              href={`/projects/${meeting.project.id}`}
+              href={`/projects/${project.id}`}
               target="_blank"
               className="ml-2 font-normal text-muted-foreground hover:underline"
             >
-              {meeting.project.name}
+              {project.name}
             </Link>
           )}
         </h1>
@@ -175,7 +182,7 @@ function MeetingWorkspace({ initial, role }: { initial: Meeting; role: Role }) {
         </div>
         <div className="flex min-h-0 flex-1 flex-col border-t md:w-[26rem] md:flex-none md:border-l md:border-t-0">
           <div role="tablist" className="flex shrink-0 border-b">
-            {TABS.map((t) => (
+            {TABS.filter((t) => t.id !== "features" || project).map((t) => (
               <button
                 key={t.id}
                 role="tab"
@@ -192,15 +199,37 @@ function MeetingWorkspace({ initial, role }: { initial: Meeting; role: Role }) {
             ))}
           </div>
           <div role="tabpanel" className="min-h-0 flex-1">
-            {tab === "conversation" && <ConversationPanel meeting={meeting} speaking={speaking} />}
-            {tab === "results" && <ResultsPanel state={state} canManage={canManage} />}
+            {tab === "conversation" && (
+              <ConversationPanel
+                meeting={meeting}
+                speaking={speaking}
+                onSuggest={
+                  canManage && nextSteps.ready
+                    ? () => {
+                        setTab("results");
+                        void nextSteps.suggest();
+                      }
+                    : undefined
+                }
+              />
+            )}
+            {tab === "results" && (
+              <ResultsPanel state={state} canManage={canManage} nextSteps={nextSteps} />
+            )}
+            {tab === "features" && project && (
+              <div className="h-full overflow-y-auto p-4">
+                <SectionHeader title="Features" hint="What the product does today." />
+                <CurrentFeatures projectId={project.id} />
+              </div>
+            )}
             {tab === "setup" && (
               <SetupPanel state={state} canManage={canManage} canAdd={allows(role, "guest")} />
             )}
           </div>
         </div>
       </div>
-      <div className="shrink-0 overflow-x-auto">
+      {/* Nothing around the bar may clip: its device menus open above it. */}
+      <div className="relative z-10 shrink-0">
         <ControlBar />
       </div>
     </div>
