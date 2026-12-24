@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
+import { meetingAccess } from "@/lib/access";
 import { log } from "@/lib/logger";
 
 // Mint a short-lived Deepgram access token so the browser can open a realtime
-// transcription WebSocket without ever seeing the long-lived API key.
+// transcription WebSocket without ever seeing the long-lived API key. Only for
+// people who are in the meeting.
 //
 // Uses Deepgram's grant-token endpoint directly (the v5 SDK is a large
 // generated client; a plain fetch keeps this stable and dependency-light).
-export async function POST() {
+export async function POST(req: Request) {
+  const { meetingId } = await req.json().catch(() => ({}));
+  const access = await meetingAccess(String(meetingId ?? ""), "guest");
+  if (access.denied) return access.denied;
+
   const apiKey = process.env.DEEPGRAM_API_KEY;
   if (!apiKey) {
     log.warn("deepgram/token: DEEPGRAM_API_KEY not configured — transcription disabled");

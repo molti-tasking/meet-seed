@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
-import { ownerGuardById } from "@/lib/session";
+import { meetingAccess } from "@/lib/access";
 import { sendToSession } from "@/lib/agents";
 
 // Send a message into a running/idle agent — answers a pending question or
@@ -10,7 +10,10 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string; reqId: string }> }
 ) {
-  const { id, reqId } = await params;
+  const { id: meetingId, reqId } = await params;
+  const access = await meetingAccess(meetingId, "developer");
+  if (access.denied) return access.denied;
+  const { id } = access.meeting;
   const body = await req.json().catch(() => ({}));
   const message = (body.message ?? "").toString().trim();
   if (!message) {
@@ -31,8 +34,6 @@ export async function POST(
   if (!request) {
     return NextResponse.json({ error: "Request not found" }, { status: 404 });
   }
-  const denied = await ownerGuardById(id);
-  if (denied) return NextResponse.json({ error: denied }, { status: 403 });
   if (request.status === "merged" || request.status === "failed") {
     return NextResponse.json(
       { error: "This run has finished and can no longer receive messages" },

@@ -11,3 +11,13 @@ export function parseRepoUrl(
   if (shortMatch) return { owner: shortMatch[1], repo: shortMatch[2] };
   return null;
 }
+
+export function repoSlug(input: string): string | null {
+  const r = parseRepoUrl(input);
+  return r ? `${r.owner}/${r.repo}` : null;
+}
+
+export function sameRepo(a: string, b: string): boolean {
+  const x = repoSlug(a);
+  return x !== null && x.toLowerCase() === repoSlug(b)?.toLowerCase();
+}

@@ -49,6 +49,13 @@ Sign-in uses Auth.js (NextAuth v5). Set these runtime env vars:
 - `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET` — a **GitHub OAuth App** (separate from
   the repo GitHub App), with callback `https://<your-domain>/api/auth/callback/github`.
 
+Anyone who can receive an email can sign in and create projects, which use this
+server's Anthropic, Deepgram and LiveKit accounts.
+
+- `ADOPT_MEETINGS_EMAIL` (optional) — meetings from before projects existed that
+  nobody was signed in for belong to nobody and can only be read by link. The
+  person signing in with this address gets them, in a project "Earlier meetings".
+
 **Set `AUTH_URL=https://<your-domain>` and `APP_URL=https://<your-domain>`** (full
 URL with `https://`, no trailing slash). Behind Coolify's proxy the app otherwise
 builds sign-in links and GitHub redirects for `localhost:3000`; a value without
@@ -125,15 +132,17 @@ on the app in Coolify.
 
 **GitHub connection — pick one:**
 
-- **GitHub App (preferred, per-meeting):** register an App (Contents + Pull
-  requests: write, Metadata: read), set its Setup URL to
-  `https://<your-domain>/api/github/app/callback` with "Redirect on update" on,
-  (without both, GitHub leaves you on its own page after installing),
-  and set `GITHUB_APP_ID` / `GITHUB_APP_SLUG` / `GITHUB_APP_PRIVATE_KEY`. Each
-  room connects its own repo; tokens are short-lived and repo-scoped, nothing
-  long-lived is stored.
-- **Global PAT (fallback):** set `GITHUB_PAT` (Contents + Pull requests write) and
-  `VAULT_ID`; all rooms share it.
+- **GitHub App (preferred):** register an App (Contents + Pull requests: write,
+  Metadata: read). Enter `https://<your-domain>/api/github/app/callback` twice, as
+  **Callback URL** and as **Setup URL**, and turn on "Redirect on update". Set
+  `GITHUB_APP_ID` / `GITHUB_APP_SLUG` / `GITHUB_APP_PRIVATE_KEY`, and
+  `GITHUB_APP_CLIENT_ID` / `GITHUB_APP_CLIENT_SECRET` (App settings → Client ID,
+  Client secrets → Generate). Each project connects one repository, and only one
+  that GitHub says the person connecting it can write to. Tokens are short-lived
+  and repo-scoped.
+- **Global PAT (only without an App):** set `GITHUB_PAT` (Contents + Pull requests
+  write) and `VAULT_ID`; all projects share it, so everyone who can sign in can use
+  it. It is ignored as soon as an App is configured.
 
 If neither is configured the app still runs; the feature just returns "coding
 agent not configured." Repo source is cloned into Anthropic's hosted sandbox.

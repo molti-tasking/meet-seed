@@ -24,6 +24,9 @@ export default function LoginPage() {
 
 function LoginForm() {
   const params = useSearchParams();
+  // Where to go afterwards; only pages of this site.
+  const next = params.get("next") ?? "/";
+  const redirectTo = /^\/(?![/\\])/.test(next) ? next : "/";
   const initialError = params.get("error")
     ? "Sign-in failed or the link expired. Try again."
     : null;
@@ -38,7 +41,7 @@ function LoginForm() {
     setBusy("email");
     setError(null);
     try {
-      const res = await signIn("resend", { email, redirect: false });
+      const res = await signIn("resend", { email, redirect: false, redirectTo });
       if (res?.error) throw new Error("Could not send the sign-in link");
       setSent(true);
     } catch (err) {
@@ -71,7 +74,7 @@ function LoginForm() {
                 disabled={busy !== null}
                 onClick={() => {
                   setBusy("github");
-                  signIn("github", { redirectTo: "/" });
+                  signIn("github", { redirectTo });
                 }}
               >
                 {busy === "github" ? (

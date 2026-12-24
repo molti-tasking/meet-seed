@@ -1,17 +1,22 @@
 import { NextResponse } from "next/server";
+import { projectAccess } from "@/lib/access";
 import { getInstallUrl, isGithubAppConfigured } from "@/lib/githubApp";
+import { appBase, getAuthorizeUrl, isGithubSignInConfigured, signState } from "@/lib/githubUser";
 
-// Redirect the user to GitHub to install the App for this meeting's repo.
+// Send someone to GitHub to choose a repository for their project: first to say
+// who they are, or with `install` to give the App access to more repositories.
 export async function GET(req: Request) {
-  const meetingId = new URL(req.url).searchParams.get("meetingId");
-  if (!meetingId) {
-    return NextResponse.json({ error: "meetingId is required" }, { status: 400 });
-  }
-  if (!isGithubAppConfigured()) {
+  const query = new URL(req.url).searchParams;
+  const access = await projectAccess(query.get("projectId") ?? "", "developer");
+  if (access.denied) return access.denied;
+  if (!isGithubAppConfigured() || !isGithubSignInConfigured()) {
     return NextResponse.json(
-      { error: "GitHub App is not configured" },
+      { error: "Connecting GitHub is not set up on this server" },
       { status: 503 }
     );
   }
-  return NextResponse.redirect(getInstallUrl(meetingId));
+  const state = signState({ project: access.project.id, user: access.user.id });
+  return NextResponse.redirect(
+    query.has("install") ? getInstallUrl(state) : getAuthorizeUrl(state, appBase(req))
+  );
 }

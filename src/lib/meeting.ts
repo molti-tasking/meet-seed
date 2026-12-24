@@ -1,18 +1,11 @@
-import { asc, desc, eq, or } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { itemProgress } from "@/lib/progress";
 
 // Everything the meeting room shows, in one shape. Used for the first render
 // (the page) and for every re-read after it (GET /api/meetings/[id]), so the two
-// cannot drift apart. `idOrRoom` is the meeting's id or its room name.
-export async function loadMeeting(idOrRoom: string) {
-  const [meeting] = await db
-    .select()
-    .from(schema.meetings)
-    .where(or(eq(schema.meetings.id, idOrRoom), eq(schema.meetings.roomName, idOrRoom)))
-    .limit(1);
-  if (!meeting) return null;
-
+// cannot drift apart. Callers check access first (src/lib/access.ts).
+export async function loadMeeting(meeting: typeof schema.meetings.$inferSelect) {
   const {
     transcriptSegments,
     transcriptTopics,
@@ -20,8 +13,9 @@ export async function loadMeeting(idOrRoom: string) {
     actionItems,
     codeChangeRequests: runsTable,
     meetingProtocols,
+    projects,
   } = schema;
-  const [transcript, topics, context, items, runs, [protocol]] = await Promise.all([
+  const [transcript, topics, context, items, runs, [protocol], [project]] = await Promise.all([
     db
       .select({
         id: transcriptSegments.id,
@@ -74,32 +68,39 @@ export async function loadMeeting(idOrRoom: string) {
       .from(meetingProtocols)
       .where(eq(meetingProtocols.meetingId, meeting.id))
       .limit(1),
+    db
+      .select({
+        id: projects.id,
+        name: projects.name,
+        githubRepoUrl: projects.githubRepoUrl,
+      })
+      .from(projects)
+      .where(eq(projects.id, meeting.projectId ?? ""))
+      .limit(1),
   ]);
 
   return {
-    ownerId: meeting.ownerId,
-    meeting: {
-      id: meeting.id,
-      title: meeting.title,
-      roomName: meeting.roomName,
-      githubRepoUrl: meeting.githubRepoUrl,
-      githubInstallationId: meeting.githubInstallationId,
-      language: meeting.language,
-      glossary: parseStrings(meeting.glossary),
-      transcript,
-      topics,
-      context,
-      actionItems: items.map(({ status, specRequestId, ...item }) => ({
-        ...item,
-        fileRefs: parseStrings(item.fileRefs),
-        ...itemProgress({ status, specRequestId }, runs),
-      })),
-      protocol: protocol?.markdown ?? null,
-    },
+    id: meeting.id,
+    title: meeting.title,
+    roomName: meeting.roomName,
+    project: project ? { id: project.id, name: project.name } : null,
+    // A meeting started before the project had a repository uses today's.
+    githubRepoUrl: meeting.githubRepoUrl ?? project?.githubRepoUrl ?? null,
+    language: meeting.language,
+    glossary: parseStrings(meeting.glossary),
+    transcript,
+    topics,
+    context,
+    actionItems: items.map(({ status, specRequestId, ...item }) => ({
+      ...item,
+      fileRefs: parseStrings(item.fileRefs),
+      ...itemProgress({ status, specRequestId }, runs),
+    })),
+    protocol: protocol?.markdown ?? null,
   };
 }
 
-export type Meeting = NonNullable<Awaited<ReturnType<typeof loadMeeting>>>["meeting"];
+export type Meeting = Awaited<ReturnType<typeof loadMeeting>>;
 export type ActionItem = Meeting["actionItems"][number];
 
 // String lists are stored as JSON text; a malformed one reads as empty.

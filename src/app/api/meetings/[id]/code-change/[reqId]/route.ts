@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { meetingAccess } from "@/lib/access";
 import { archiveVault, getSessionThread } from "@/lib/agents";
 import { recordUsage } from "@/lib/usage";
 import { AGENT_MODEL } from "@/lib/models";
@@ -12,7 +13,10 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string; reqId: string }> }
 ) {
-  const { id, reqId } = await params;
+  const { id: meetingId, reqId } = await params;
+  const access = await meetingAccess(meetingId, "reader");
+  if (access.denied) return access.denied;
+  const { id } = access.meeting;
 
   const [request] = await db
     .select()
@@ -71,13 +75,6 @@ export async function GET(
   const wasActive = request.status === "running" || request.status === "needs_input";
   const nowTerminalish = thread.status === "needs_review" || thread.status === "failed";
 
-  // On the transition into a terminal-ish state, record the agent's token usage
-  // (once) and archive the per-run vault.
-  if (wasActive && nowTerminalish) {
-    await recordUsage(id, "coding_agent", AGENT_MODEL, thread.usage);
-    if (request.vaultId) await archiveVault(request.vaultId);
-  }
-
   const [updated] = await db
     .update(schema.codeChangeRequests)
     .set({
@@ -87,8 +84,21 @@ export async function GET(
       error: thread.error ?? null,
       question: thread.question ?? null,
     })
-    .where(eq(schema.codeChangeRequests.id, reqId))
+    // Several browsers poll; only the first to see a change writes it.
+    .where(
+      and(
+        eq(schema.codeChangeRequests.id, reqId),
+        eq(schema.codeChangeRequests.status, request.status)
+      )
+    )
     .returning();
 
-  return NextResponse.json({ request: updated, entries: thread.entries });
+  // On the transition into a terminal-ish state, record the agent's token usage
+  // (once) and archive the per-run vault.
+  if (updated && wasActive && nowTerminalish) {
+    await recordUsage(id, "coding_agent", AGENT_MODEL, thread.usage);
+    if (request.vaultId) await archiveVault(request.vaultId);
+  }
+
+  return NextResponse.json({ request: updated ?? request, entries: thread.entries });
 }

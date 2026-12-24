@@ -1,8 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import "@livekit/components-styles";
-import { LiveKitRoom, RoomAudioRenderer, ControlBar } from "@livekit/components-react";
+import {
+  ControlBar,
+  LiveKitRoom,
+  RoomAudioRenderer,
+  useLocalParticipant,
+  useParticipants,
+} from "@livekit/components-react";
 import { Check, Loader2, UserPlus } from "lucide-react";
 import { VideoGrid } from "./VideoGrid";
 import { ConversationPanel } from "./ConversationPanel";
@@ -11,8 +18,9 @@ import { SetupPanel } from "./SetupPanel";
 import { ScreenShareCapture } from "./ScreenShareCapture";
 import { useConversation } from "@/hooks/useConversation";
 import { useMeeting } from "@/hooks/useMeeting";
-import { useMeetingRoles } from "@/hooks/useMeetingRoles";
 import type { Meeting } from "@/lib/meeting";
+import { message, send } from "@/lib/request";
+import { allows, type Role } from "@/lib/roles";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -24,63 +32,60 @@ import {
 } from "@/components/ui/card";
 
 export function MeetingRoom({
-  meeting,
-  verifiedOwner,
+  title,
+  roomName,
+  role,
+  defaultName,
+  initial,
 }: {
-  meeting: Meeting;
-  // true/false when the meeting has a signed-in owner (checked on the server);
-  // null for ownerless meetings, where the creating browser's marker decides.
-  verifiedOwner: boolean | null;
+  title: string;
+  roomName: string;
+  // From the server; null for someone who has only the link. What the room
+  // offers follows from it, and the server checks every request again.
+  role: Role | null;
+  defaultName: string;
+  initial: Meeting | null;
 }) {
-  const [name, setName] = useState("");
+  const [name, setName] = useState(defaultName);
+  const [meeting, setMeeting] = useState(initial);
   const [token, setToken] = useState<string | null>(null);
   const [serverUrl, setServerUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
-  const [markerOwner, setIsOwner] = useState(false);
-  const isOwner = verifiedOwner ?? markerOwner;
-
-  // The browser that created the meeting holds the owner marker. Read after
-  // mount (localStorage isn't available during SSR).
-  useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setIsOwner(Boolean(localStorage.getItem(`owner:${meeting.id}`)));
-    } catch {
-      /* no localStorage */
-    }
-  }, [meeting.id]);
 
   async function join(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setJoining(true);
     try {
-      const res = await fetch("/api/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ roomName: meeting.roomName, name: name || "Guest" }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Could not join");
-        return;
+      const joined = await send<{ token: string; serverUrl: string | null }>(
+        "POST",
+        "/api/token",
+        { roomName, name: name.trim() || "Guest" }
+      );
+      // Joining comes with the pass that lets a guest read the meeting.
+      if (!meeting) {
+        setMeeting((await send<{ meeting: Meeting }>("GET", `/api/meetings/${roomName}`)).meeting);
       }
-      setToken(data.token);
-      setServerUrl(data.serverUrl);
+      setToken(joined.token);
+      setServerUrl(joined.serverUrl);
+    } catch (e) {
+      setError(message(e));
     } finally {
       setJoining(false);
     }
   }
 
-  if (!token || !serverUrl) {
+  if (!token || !serverUrl || !meeting) {
     return (
       <div className="dark flex min-h-screen items-center justify-center bg-background px-6 text-foreground">
         <Card className="w-full max-w-sm">
           <CardHeader>
-            <CardTitle className="font-heading">{meeting.title}</CardTitle>
+            <CardTitle className="font-heading">{title}</CardTitle>
             <CardDescription>
-              Join the meeting room{isOwner ? " — you're the owner" : ""}.
+              {role === "reader"
+                ? "An earlier meeting that can only be read."
+                : "What you say is transcribed for everyone in the meeting."}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -89,6 +94,7 @@ export function MeetingRoom({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your name"
+                aria-label="Your name"
               />
               {error && <p className="text-xs text-destructive">{error}</p>}
               <Button type="submit" disabled={joining} className="w-full gap-2">
@@ -116,7 +122,7 @@ export function MeetingRoom({
       onDisconnected={(reason) => console.warn("[livekit] disconnected", reason)}
     >
       <RoomAudioRenderer />
-      <MeetingWorkspace initial={meeting} isOwner={isOwner} />
+      <MeetingWorkspace initial={meeting} role={role ?? "guest"} />
     </LiveKitRoom>
   );
 }
@@ -132,23 +138,37 @@ type Tab = (typeof TABS)[number]["id"];
  * The room: the call, and beside it (below it on a phone) one panel with what is
  * being said, what comes out of it, and what the meeting works with.
  */
-function MeetingWorkspace({ initial, isOwner }: { initial: Meeting; isOwner: boolean }) {
+function MeetingWorkspace({ initial, role }: { initial: Meeting; role: Role }) {
   const state = useMeeting(initial);
   const { meeting } = state;
-  const speaking = useConversation(state, isOwner);
-  const { myRole, roleMap, setRole, participants, localIdentity } = useMeetingRoles(isOwner);
-  const technical = myRole !== "business";
+  const speaking = useConversation(state, {
+    takesPart: allows(role, "guest"),
+    sortsTopics: useSortsTopics(),
+  });
+  const canManage = allows(role, "developer");
   const [tab, setTab] = useState<Tab>("conversation");
 
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2">
-        <h1 className="min-w-0 truncate font-heading text-sm font-semibold">{meeting.title}</h1>
-        {isOwner && <InviteButton roomName={meeting.roomName} title={meeting.title} />}
+        <h1 className="min-w-0 truncate font-heading text-sm font-semibold">
+          {meeting.title}
+          {meeting.project && allows(role, "client") && (
+            // A new tab, so that the call goes on.
+            <Link
+              href={`/projects/${meeting.project.id}`}
+              target="_blank"
+              className="ml-2 font-normal text-muted-foreground hover:underline"
+            >
+              {meeting.project.name}
+            </Link>
+          )}
+        </h1>
+        {canManage && <InviteButton roomName={meeting.roomName} title={meeting.title} />}
       </header>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         <div className="flex h-[30dvh] shrink-0 flex-col md:h-auto md:min-w-0 md:flex-1 md:shrink">
-          <ScreenShareCapture meetingId={meeting.id} />
+          {allows(role, "guest") && <ScreenShareCapture meetingId={meeting.id} />}
           <div className="min-h-0 flex-1">
             <VideoGrid />
           </div>
@@ -173,15 +193,9 @@ function MeetingWorkspace({ initial, isOwner }: { initial: Meeting; isOwner: boo
           </div>
           <div role="tabpanel" className="min-h-0 flex-1">
             {tab === "conversation" && <ConversationPanel meeting={meeting} speaking={speaking} />}
-            {tab === "results" && (
-              <ResultsPanel state={state} canEdit={technical} isOwner={isOwner} />
-            )}
+            {tab === "results" && <ResultsPanel state={state} canManage={canManage} />}
             {tab === "setup" && (
-              <SetupPanel
-                state={state}
-                canManage={technical}
-                people={isOwner ? { participants, localIdentity, roleMap, setRole } : null}
-              />
+              <SetupPanel state={state} canManage={canManage} canAdd={allows(role, "guest")} />
             )}
           </div>
         </div>
@@ -191,6 +205,17 @@ function MeetingWorkspace({ initial, isOwner }: { initial: Meeting; isOwner: boo
       </div>
     </div>
   );
+}
+
+// One browser keeps the topics up to date: of the developers in the call, the one
+// whose identity sorts first. The server marks developers in their LiveKit token.
+function useSortsTopics(): boolean {
+  const { localParticipant } = useLocalParticipant();
+  const developers = useParticipants()
+    .filter((p) => p.attributes.developer === "yes")
+    .map((p) => p.identity)
+    .sort();
+  return developers.length > 0 && developers[0] === localParticipant.identity;
 }
 
 // Copies the meeting link, or opens the phone's share sheet where there is one.

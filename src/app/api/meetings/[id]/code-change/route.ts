@@ -4,13 +4,16 @@ import { db, schema } from "@/lib/db";
 import { isCodingAgentConfigured, startCodingSession } from "@/lib/agents";
 import { loadMeeting } from "@/lib/meeting";
 import { log } from "@/lib/logger";
-import { ownerGuard } from "@/lib/session";
+import { meetingAccess } from "@/lib/access";
+import { repositoryAccess } from "@/lib/repository";
 
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
+  const access = await meetingAccess((await params).id, "reader");
+  if (access.denied) return access.denied;
+  const { id } = access.meeting;
   const requests = await db
     .select()
     .from(schema.codeChangeRequests)
@@ -29,7 +32,10 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
+  const access = await meetingAccess((await params).id, "developer");
+  if (access.denied) return access.denied;
+  const { meeting } = access;
+  const { id } = meeting;
   const body = await req.json().catch(() => ({}));
   const specRequestId =
     typeof body.specRequestId === "string" ? body.specRequestId : null;
@@ -41,21 +47,10 @@ export async function POST(
     );
   }
 
-  const [meeting] = await db
-    .select()
-    .from(schema.meetings)
-    .where(eq(schema.meetings.id, id))
-    .limit(1);
-  if (!meeting) {
-    return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
-  }
-  const denied = await ownerGuard(meeting);
-  if (denied) return NextResponse.json({ error: denied }, { status: 403 });
-  if (!meeting.githubRepoUrl) {
-    return NextResponse.json(
-      { error: "This meeting has no connected GitHub repository" },
-      { status: 400 }
-    );
+  // Checked now, not when the meeting started: the project may have changed.
+  const repository = await repositoryAccess(meeting);
+  if ("error" in repository) {
+    return NextResponse.json({ error: repository.error }, { status: 400 });
   }
 
   const suffix = Math.random().toString(36).slice(2, 7);
@@ -89,7 +84,7 @@ export async function POST(
   // A spec covers what is still to do; items already in a run or done stay out.
   const items = specRequest
     ? []
-    : ((await loadMeeting(id))?.meeting.actionItems ?? []).filter((a) => a.state === "open");
+    : ((await loadMeeting(meeting)).actionItems).filter((a) => a.state === "open");
   if (!specRequest && items.length === 0) {
     return NextResponse.json(
       { error: "There is no action item left to do" },
@@ -101,7 +96,7 @@ export async function POST(
   log.info("code-change: starting agent", {
     meetingId: id,
     kind,
-    repo: meeting.githubRepoUrl,
+    repo: repository.repo,
     items: items.length,
   });
 
@@ -109,9 +104,9 @@ export async function POST(
   try {
     started = await startCodingSession({
       meetingTitle: meeting.title,
-      repoUrl: meeting.githubRepoUrl,
+      repoUrl: repository.repo,
       branch,
-      installationId: meeting.githubInstallationId,
+      installationId: repository.installationId,
       actionItems: items,
       kind,
       prUrl: specRequest?.prUrl,
@@ -130,7 +125,7 @@ export async function POST(
       meetingId: id,
       sessionId: started.sessionId,
       vaultId: started.vaultId ?? null,
-      repoUrl: meeting.githubRepoUrl,
+      repoUrl: repository.repo,
       branch,
       kind,
       specRequestId: specRequest?.id ?? null,

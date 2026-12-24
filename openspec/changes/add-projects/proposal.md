@@ -24,10 +24,11 @@ Several products are developed at the same time, but every meeting stands alone 
 - `meetings`: started by members of a project; run by its developers.
 - `repository-connection`: belongs to the project.
 - `usage-overview`: private to the project.
+- `meeting-room`: controls follow the role in the project.
 
 ## Impact
 
 - New tables `Project`, `ProjectMember`, `ProjectInvite`; new column `Meeting.projectId`. Repository and GitHub connection move from the meeting to the project.
 - All routes under `/api/meetings`, `/api/github`, `/api/token` and `/api/deepgram/token`; the start page and the usage page; `RepositoryPicker` moves from Setup to the project.
-- The GitHub App needs its client ID and secret in the environment and "Request user authorization" switched on.
+- The GitHub App needs its client ID and secret in the environment and a Callback URL.
 - Supersedes the guest identity planned in `share-decisions-with-participants` (tasks 1.1 and 1.2).

@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core";
 import type { AdapterAccount } from "next-auth/adapters";
 import { createId } from "@paralleldrive/cuid2";
+import type { MemberRole } from "@/lib/roles";
 
 // Collision-resistant string ids (cuid2), so lookups that accept "id OR
 // roomName" can compare arbitrary strings without a uuid cast error.
@@ -73,15 +74,60 @@ export const verificationTokens = pgTable(
   (t) => [primaryKey({ columns: [t.identifier, t.token] })]
 );
 
+// The home of one software product: its repository, people and meetings.
+export const projects = pgTable("Project", {
+  id: id(),
+  name: text("name").notNull(),
+  githubRepoUrl: text("githubRepoUrl"),
+  // GitHub App installation, set only after GitHub confirmed that the person
+  // choosing the repository can write to it. Null for a repository typed by hand.
+  githubInstallationId: text("githubInstallationId"),
+  createdAt: createdAt(),
+});
+
+export const projectMembers = pgTable(
+  "ProjectMember",
+  {
+    projectId: text("projectId")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    role: text("role").$type<MemberRole>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.userId] }),
+    index("ProjectMember_userId_idx").on(t.userId),
+  ]
+);
+
+// Someone invited who has not signed in yet; becomes a member when they do.
+export const projectInvites = pgTable(
+  "ProjectInvite",
+  {
+    projectId: text("projectId")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    email: text("email").notNull(), // lower case
+    role: text("role").$type<MemberRole>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.email] })]
+);
+
 export const meetings = pgTable("Meeting", {
   id: id(),
+  // Null only for old meetings nobody signed in for; those can be read, not changed.
+  projectId: text("projectId").references(() => projects.id, { onDelete: "cascade" }),
   title: text("title").notNull(),
   roomName: text("roomName").notNull().unique(),
+  // The project's repository at the time, so old links stay right if it changes.
   githubRepoUrl: text("githubRepoUrl"),
-  // GitHub App installation id, set when a repo is connected to this room.
+  // LEGACY — no longer written or read; the connection belongs to the project.
   githubInstallationId: text("githubInstallationId"),
-  // The signed-in user who created the meeting (the service provider /
-  // developer). Null for legacy or anonymously created meetings.
+  // Who started it. Rights come from the project, not from here.
   ownerId: text("ownerId").references(() => users.id, { onDelete: "set null" }),
   status: text("status").notNull().default("active"), // active | ended
   // LEGACY — see CodeChunk below; no longer used.
@@ -92,7 +138,7 @@ export const meetings = pgTable("Meeting", {
   // capture, and used to normalize spellings when organizing the transcript.
   glossary: text("glossary").notNull().default("[]"),
   createdAt: createdAt(),
-});
+}, (t) => [index("Meeting_projectId_idx").on(t.projectId)]);
 
 // LEGACY — no longer written or read (agents read the checked-out repo
 // themselves). Kept so existing data is not dropped; remove in a later

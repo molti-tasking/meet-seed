@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { asc, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
+import { meetingAccess } from "@/lib/access";
 import { generateActionItems } from "@/lib/ai";
 
 // Assemble the meeting's transcript + context, ask Claude for structured action
@@ -9,16 +10,10 @@ export async function POST(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const { id } = await params;
-
-  const [meeting] = await db
-    .select()
-    .from(schema.meetings)
-    .where(eq(schema.meetings.id, id))
-    .limit(1);
-  if (!meeting) {
-    return NextResponse.json({ error: "Meeting not found" }, { status: 404 });
-  }
+  const access = await meetingAccess((await params).id, "developer");
+  if (access.denied) return access.denied;
+  const { meeting } = access;
+  const { id } = meeting;
 
   const [transcript, context, existing] = await Promise.all([
     db

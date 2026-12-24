@@ -20,13 +20,14 @@ const SORT_RETRY_MS = 60_000;
 
 /**
  * What is being said. Transcribes this browser's microphone, shares the words
- * with everyone, stores finished lines, and — in the owner's browser — keeps
- * the topics up to date. Lives in the meeting room, not in a panel, so it keeps
+ * with everyone, stores finished lines, and keeps the topics up to date if this
+ * browser was picked for it (`sortsTopics`). Lives in the meeting room, not in a panel, so it keeps
  * running whatever is on screen.
  */
 export function useConversation(
   { meeting, changed, addLine }: MeetingState,
-  sortsTopics: boolean
+  // Someone reading an old meeting does not take part in it.
+  { takesPart, sortsTopics }: { takesPart: boolean; sortsTopics: boolean }
 ): Speaking[] {
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
   // Words not finished yet, most recent speaker last.
@@ -66,7 +67,8 @@ export function useConversation(
   });
 
   useDeepgramTranscription({
-    enabled: true,
+    enabled: takesPart,
+    meetingId: meeting.id,
     language: meeting.language,
     micEnabled: isMicrophoneEnabled,
     keyterms: meeting.glossary,
@@ -86,8 +88,6 @@ export function useConversation(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           text,
-          speakerIdentity: identity,
-          speakerLabel: name,
           startTs: (Date.now() - startRef.current) / 1000,
           isFinal: true,
         }),
