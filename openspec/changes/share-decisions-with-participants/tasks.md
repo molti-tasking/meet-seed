@@ -2,8 +2,7 @@
 
 ## 1. Identity
 
-- [ ] 1.1 Issue a signed participant token from `POST /api/token` and send it with meeting API requests
-- [ ] 1.2 Add a helper that resolves a request to owner, known participant, or anonymous
+- [ ] 1.1 Use the guest pass and `access()` from `add-projects`; build that change first
 
 ## 2. Data and API
 
