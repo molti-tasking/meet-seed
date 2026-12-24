@@ -32,6 +32,9 @@ Only step 1 is specified. Each further step gets its own change when it is next.
 ## How this fits the open proposals
 
 - `toggle-transcription` stands on its own and can be built at any time.
+- `listen-to-external-calls` (Microsoft Teams and others) needs no other step, but
+  comes after step 1 so that client conversations are protected. Its first task is
+  a trial that can happen at any time.
 - `share-decisions-with-participants` uses the guest identity from step 1.
 - `review-spec-with-fresh-context` fits after step 4.
 - `create-repository-from-meeting` becomes "create a repository for a project".
